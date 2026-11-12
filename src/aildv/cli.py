@@ -1,0 +1,210 @@
+"""Command-line interface for AILDV."""
+
+import argparse
+import json
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+from aildv.component_classifier import classify_components
+from aildv.config_reader import read_package_json
+from aildv.inspector import inspect_repository
+from aildv.onboarding import make_documents, write_documents
+from aildv.project_reader import read_projects
+from aildv.verification import execute_plan, verification_plan
+
+
+def get_version() -> str:
+    """Return the installed AILDV version."""
+    try:
+        return version("aildv")
+    except PackageNotFoundError:
+        return "0.1.0"
+
+
+def _inspect(root: Path) -> dict:
+    info = inspect_repository(root)
+    package_config = read_package_json(root)
+    projects = read_projects(root)
+    classification = classify_components(info, projects)
+    output = info.to_dict()
+    output["classification"] = classification
+    if package_config:
+        output["project_config"] = package_config
+    if projects:
+        output["projects"] = projects
+    return output
+
+
+def _print_inspection(output: dict) -> None:
+    print(f"\nAILDV Repository Inspector v{get_version()}")
+    print(f"Repository: {output['path']}")
+    print(f"Files inspected: {output['files_scanned']}")
+    for title, field in (
+        ("Languages", "languages"),
+        ("Build tools", "build_tools"),
+        ("Infrastructure", "infrastructure"),
+        ("Test tooling", "test_tools"),
+    ):
+        print(f"\n{title}:")
+        print("\n".join(f"  - {entry}" for entry in output[field]) or "  (none detected)")
+
+    config = output.get("project_config")
+    if config:
+        print("\nProject configuration:")
+        for key in ("name", "package_manager", "frameworks", "test_tools"):
+            value = config.get(key)
+            if value:
+                print(f"  {key.replace('_', ' ').title()}: {', '.join(value) if isinstance(value, list) else value}")
+        if config.get("error"):
+            print(f"  Warning: {config['error']}")
+        if config.get("scripts"):
+            print("\nDeclared scripts:")
+            for name, command in config["scripts"].items():
+                print(f"  {name}: {command}")
+
+    if output.get("projects"):
+        print("\nDetected project configurations:")
+        for project in output["projects"]:
+            print(f"  Language: {project['language']}")
+            for key, value in project.items():
+                if key == "language" or value is None or value == []:
+                    continue
+                if key == "project_details":
+                    for detail in value:
+                        framework = ", ".join(detail.get("frameworks", [])) or "unspecified"
+                        label = "web" if detail.get("is_web_project") else (
+                            "test" if detail.get("is_test_project") else (
+                                "executable" if detail.get("is_executable") else "library/unknown"
+                            )
+                        )
+                        print(f"    - {detail['path']} [{framework}; {label}]")
+                    continue
+                if isinstance(value, list) and all(isinstance(item, str) for item in value):
+                    value = ", ".join(value)
+                elif isinstance(value, (list, dict)):
+                    value = json.dumps(value, ensure_ascii=False)
+                print(f"    {key.replace('_', ' ').title()}: {value}")
+
+    classification = output["classification"]
+    print("\nRepository components:")
+    primary = classification["primary_project"]
+    if primary:
+        languages = ", ".join(primary["languages"])
+        print(f"  Primary: {primary['path']} ({languages})")
+    else:
+        print("  Primary: Not determined")
+    print("\nProject boundaries (from manifests):")
+    project_map = classification.get("project_map", [])
+    if not project_map:
+        print("  No project manifests identified")
+    for boundary in project_map:
+        marker = " [PRIMARY]" if boundary["primary"] else ""
+        manifests = ", ".join(boundary["manifests"])
+        owned = len(boundary["component_paths"])
+        print(f"  {boundary['path']}{marker}: {manifests} ({owned} component directories)")
+
+    print("\nNon-application components:")
+    supporting = [
+        component for component in classification["components"]
+        if component["role"] != "application"
+    ]
+    for component in supporting:
+        print(f"  {component['path']}: {', '.join(component['roles'])}")
+    if not supporting:
+        print("  (none detected)")
+    if output["truncated"]:
+        print("\nWARNING: Scan limit reached; results are incomplete.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="aildv", description="AI-Assisted Local Development and Verification",
+    )
+    parser.add_argument("--version", action="version", version=f"AILDV {get_version()}")
+    subparsers = parser.add_subparsers(dest="command")
+
+    for name, description in (
+        ("inspect", "Inspect a repository without modifying it"),
+        ("init", "Generate concise AI onboarding files"),
+        ("verify", "Plan existing local checks; execution is opt-in"),
+    ):
+        command = subparsers.add_parser(name, help=description)
+        command.add_argument("path", nargs="?", default=Path("."), type=Path)
+        if name != "init":
+            command.add_argument("--json", action="store_true", help="Machine-readable JSON")
+        if name == "init":
+            command.add_argument("--dry-run", action="store_true", help="Preview files without writing")
+            command.add_argument("--force", action="store_true", help="Replace existing target docs")
+        if name == "verify":
+            command.add_argument("--run", action="store_true", help="Explicitly execute detected checks")
+            command.add_argument("--timeout", type=int, default=300, help="Timeout per check in seconds")
+
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+    root = args.path.expanduser().resolve()
+    if not root.is_dir():
+        parser.error(f"Repository directory not found: {root}")
+    if args.command == "verify" and not 1 <= args.timeout <= 3600:
+        parser.error("--timeout must be between 1 and 3600 seconds")
+
+    output = _inspect(root)
+    if args.command == "inspect":
+        if args.json:
+            print(json.dumps(output, indent=2))
+        else:
+            _print_inspection(output)
+        return 0
+
+    if args.command == "init":
+        from aildv.inspector import RepositoryInfo
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        documents = make_documents(
+            root, info, output["classification"], output.get("projects", []),
+            output.get("project_config"),
+        )
+        if args.dry_run:
+            print(f"AILDV onboarding dry run: {root}")
+            for relative, content in documents.items():
+                state = "exists (preserved)" if (root / relative).exists() and not args.force else "would write"
+                print(f"  {relative}: {state} ({len(content)} chars)")
+            return 0
+        written = write_documents(root, documents, force=args.force)
+        print(f"AILDV onboarding: created/updated {len(written)} file(s)")
+        for name in written:
+            print(f"  {name}")
+        skipped = sorted(set(documents) - set(written))
+        if skipped:
+            print("Preserved existing files (use --force to replace): " + ", ".join(skipped))
+        return 0
+
+    from aildv.inspector import RepositoryInfo
+    info = RepositoryInfo(**{key: output[key] for key in (
+        "path", "languages", "build_tools", "infrastructure", "test_tools",
+        "matched_files", "files_scanned", "truncated",
+    )})
+    plan = verification_plan(root, info, output.get("projects", []), output.get("project_config"))
+    result = execute_plan(plan, args.timeout) if args.run else plan
+    if args.json:
+        print(json.dumps({"executed": args.run, "steps": result}, indent=2))
+    else:
+        print("AILDV verification " + ("results" if args.run else "plan (not executed)"))
+        if not result:
+            print("  No supported verification commands detected; review repository CI manually.")
+        for step in result:
+            print(f"  [{step['status']}] {step['name']}: {' '.join(step['argv'])}")
+            if step.get("reason"):
+                print(f"    {step['reason']}")
+            if step.get("output"):
+                print(step["output"])
+        if not args.run:
+            print("Run with --run to execute these commands locally (may invoke project scripts).")
+    return 1 if args.run and any(step["status"] in {"failed", "timed-out"} for step in result) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,104 @@
+# AILDV — AI-Assisted Local Development & Verification
+
+A read-only-first, cross-language CLI that **inspects existing repositories** and creates **tool-neutral, short AI collaboration instructions** without replacing your framework, tests, deployment tooling, or repository conventions.
+
+Current release: **0.1.0 (local MVP)**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof.
+
+## Prerequisites
+
+- Python 3.11 or newer
+- A repository to inspect
+- Optional: the relevant language SDK and test runner to execute checks
+
+### Installation (Windows PowerShell)
+
+```powershell
+cd D:\faiz-personal\aildv
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m pytest -q
+python -m ruff check src tests
+```
+
+macOS/Linux: use `python3 -m venv .venv` and `source .venv/bin/activate`.
+
+## Commands
+
+```powershell
+# Read-only discovery
+aildv inspect D:\repo\project
+aildv inspect D:\repo\project --json
+
+# Preview six generated files, no writes
+aildv init D:\repo\project --dry-run
+
+# Write only missing AI docs, preserving all pre-existing files
+aildv init D:\repo\project
+
+# Explicitly replace those generated document paths (review first)
+aildv init D:\repo\project --force
+
+# Preview detected unit/lint checks, no commands are executed
+aildv verify D:\repo\project
+aildv verify D:\repo\project --json
+
+# Explicit opt-in to execute the detected commands locally
+aildv verify D:\repo\project --run --timeout 300
+```
+
+`verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests.
+
+### Generated files
+
+`aildv init` creates:
+
+| File | Purpose |
+| --- | --- |
+| `AGENTS.md` | concise, tool-neutral agent rules |
+| `ai/workflow.md` | reuse-first development loop |
+| `ai/repository.md` | detected languages, infrastructure, component map |
+| `ai/test-matrix.md` | discovered check commands, explicitly *not run* |
+| `ai/qa-test-guide.md` | reusable functional/E2E QA checklist |
+| `ai/report-template.md` | actual pass/fail/skip evidence template |
+
+The CLI does not overwrite these files unless `--force` is explicitly supplied.
+
+### Current detection behavior
+
+- Inspects filenames, small known manifests, and package scripts; avoids reading arbitrary application code.
+- Detects primary application candidates conservatively; a single recognized ASP.NET Core Web SDK project can be selected over unrelated console/test projects.
+- Treats Flutter Android Gradle modules as supporting the root Flutter app.
+- Excludes known generated Flutter plugin sources and vendored ASP.NET `wwwroot/lib` assets.
+- Preserves `.NET projects` as a list of paths, with `project_details` exposing SDK/framework/test/reference metadata.
+- Detects existing Go, Flutter, pytest, npm, Gradle, Maven, and `.NET` tests (subject to repository evidence).
+- Provides a `project_map` alongside raw component evidence in JSON.
+
+### Limitations
+
+- Language discovery is based on manifest/file patterns. Monorepos, dynamic MSBuild imports, nonstandard project layouts, nested frontend workspaces, and custom scripts can require manual interpretation.
+- Primary project remains unknown if multiple plausible applications exist without strong evidence.
+- The inspector caps matched examples per label and the overall file scan. Truncated scans warn you; a tool not detected is not proof it does not exist.
+- Docker, local service orchestration, API-level test generation, authentication fixtures, performance/security testing, and autonomous repair loops are **not implemented**. The QA guide documents how to handle these manually.
+- Automatic test execution is intentionally limited to test runners detected from evidence and never implies those checks passed until actually run.
+- Do not run against untrusted repositories with `--run`: npm and other test scripts can execute arbitrary repository code.
+
+## Validate common stacks
+
+```powershell
+$repositories = [ordered]@{
+    "Flutter" = "D:\repo\flutterproject"
+    "Go" = "D:\repo\GOproject"
+    "Java" = "D:\repo\javaproject"
+    ".NET" = "D:\repo\DotNETproject"
+    "React" = "D:\repo\Reactproject"
+}
+foreach ($repo in $repositories.GetEnumerator()) {
+    Write-Host "`n========== $($repo.Key) ==========" -ForegroundColor Cyan
+    aildv inspect $repo.Value
+    aildv verify $repo.Value
+    aildv init $repo.Value --dry-run
+}
+```
+
+For maintainers: tests are under `tests/`; local CLI entry point is `aildv.cli:main`; the packaged Agent Skill guidance is in `skills/aildv-onboard/SKILL.md`. Verify the CLI in a fresh environment with `python -m pytest -q` before releasing.
