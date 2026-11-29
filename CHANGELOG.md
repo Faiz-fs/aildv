@@ -4,18 +4,34 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased — v0.9.0 validation fixes
+## 1.0.0
 
-- Real-repository validation against six repositories (see
-  `docs/VALIDATION.md`) found and fixed four bugs:
-  - a multi-line or variable-expanded CI script is no longer turned into a
-    runnable argv (only the tool name is reported);
-  - nested Maven/Gradle build roots are now detected;
-  - a missing third-party runner module (`coverage`, `pytest`) is `blocked`,
-    never `failed`;
-  - Windows `.bat`/`.cmd` runners (`npm`, `flutter`, `mvnw`, `gradlew`) launch
-    through a screened `cmd.exe` invocation, or are `blocked`.
-- `aildv db` now detects database drivers declared in `go.mod`.
+First stable release. Local-first, agent-agnostic repository understanding,
+feature planning, local verification, diagnosis, and evidence — with no
+network access and no LLM calls.
+
+**Release-gate status (read this before relying on a claim):**
+
+- Complete: sections 2–4 of the roadmap (M2–M5 and v0.3.0–v0.8.0); clean
+  environment install **and** upgrade; `twine check`; documentation
+  deliverables and the documentation-quality test; license/dependency notices;
+  real-repository validation against six repositories (`.NET`, Java, Python,
+  Go, React+Vite, Flutter).
+- **Not met:** the with/without-AILDV **benchmark** (only AILDV's own timings
+  were measured — `docs/BENCHMARKS.md`) and **three coding-agent integrations**
+  validated end to end. See `docs/VALIDATION.md`. The release was prepared with
+  these two items documented as outstanding rather than claimed.
+
+Bugs found and fixed during real-repository validation:
+
+- a multi-line or variable-expanded CI script is no longer turned into a
+  runnable argv (only the tool name is reported);
+- nested Maven/Gradle build roots are detected;
+- a missing third-party runner module (`coverage`, `pytest`) is `blocked`,
+  never `failed`;
+- Windows `.bat`/`.cmd` runners (`npm`, `flutter`, `mvnw`, `gradlew`) launch
+  through a screened `cmd.exe` invocation, or are `blocked`;
+- `aildv db` detects database drivers declared in `go.mod`.
 
 ## 0.9.0
 
@@ -26,8 +42,8 @@ All notable changes to this project are documented here. This project follows
   venv; `--version`/`inspect`/`verify`/`feature plan` run).
 - Complete the documentation deliverables (`AGENTS.md` and `docs/*`).
 - Declare a CI matrix (Python 3.11–3.13 on Linux and Windows).
-- Real-repository validation and benchmarks are **not complete**; see
-  `docs/VALIDATION.md` and `docs/BENCHMARKS.md`.
+- Real-repository validation against six repositories; four bugs found and
+  fixed (listed under 1.0.0).
 
 ## 0.8.0
 

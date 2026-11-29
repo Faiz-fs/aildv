@@ -26,7 +26,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.9.0"
+        return "1.0.0"
 
 
 def _inspect(root: Path) -> dict:

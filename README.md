@@ -2,7 +2,7 @@
 
 A read-only-first, cross-language CLI that **inspects existing repositories** and creates **tool-neutral, short AI collaboration instructions** without replacing your framework, tests, deployment tooling, or repository conventions.
 
-Current release: **0.9.0 (release candidate)**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof. Real-repository validation and benchmarks are not yet complete — see `docs/VALIDATION.md` and `docs/SUPPORT_MATRIX.md`.
+Current release: **1.0.0**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite, validated against real repositories (see `docs/VALIDATION.md`). This is heuristic inspection, not universal language/framework proof. Two release-gate items are still outstanding and are documented, not claimed: the with/without-AILDV benchmark and three coding-agent integrations — see `docs/BENCHMARKS.md` and `docs/VALIDATION.md`.
 
 ## Prerequisites
 
@@ -156,6 +156,22 @@ contract), `CONFIGURATION.md`, `SAFETY.md`, `SUPPORT_MATRIX.md`,
 `LIMITATIONS.md`, `VALIDATION.md`, `BENCHMARKS.md`, `DECISIONS.md`, and
 `CONTRIBUTING_WITH_AI.md`. `AGENTS.md` is the concise entry point for a coding
 agent.
+
+## Feedback and support (post-release process)
+
+AILDV is honest about what it does not do, so feedback that names a wrong
+detection, a missed verification command, or a false pass is the most useful
+kind. Please include:
+
+1. The exact command and the AILDV version (`aildv --version`).
+2. The repository type (language/framework) and its rough shape — not a
+   private repository's contents.
+3. The output, with anything sensitive removed. Never paste secrets.
+
+Use the bug-report issue template. Reported false passes and any secret that
+reaches output are treated as release-blocking. See `docs/VALIDATION.md` for
+the two gate items that are still outstanding, and `docs/LIMITATIONS.md` for
+what is out of scope.
 
 ## License and third-party notices
 
