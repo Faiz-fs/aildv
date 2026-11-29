@@ -4,6 +4,15 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.7.0
+
+- Add `aildv trace "<request>" [path] [--json]`: requirement → files →
+  evidence traceability with doc-impact detection and update suggestions.
+- Add a feature completion report that separates observed evidence (AILDV
+  executed it) from claimed evidence (an agent's statement).
+- Add local history: `aildv verify --run --history` records a redacted,
+  capped run record in `.aildv/history.json`; `aildv history [path]` shows it.
+
 ## 0.6.0
 
 - Add `aildv diagnose <results.json> [--json]`: parse a saved verification

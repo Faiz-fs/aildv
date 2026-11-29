@@ -20,7 +20,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.6.0"
+        return "0.7.0"
 
 
 def _inspect(root: Path) -> dict:
@@ -290,6 +290,31 @@ def _print_diagnosis(report: dict) -> None:
         print("\nWARNING: the same failure signature repeated (possible retry loop).")
 
 
+def _print_trace(report: dict) -> None:
+    print("\nAILDV traceability (requirement -> files -> evidence)")
+    print(f"Requirement: {report['requirement']}")
+    print("\nFiles:")
+    print("\n".join(f"  - {path}" for path in report["files"]) or "  (none matched)")
+    print("\nEvidence (commands):")
+    for command in report["evidence"]["commands"]:
+        print(f"  [{command['status']}] {command['name']}: {' '.join(command['argv'])}")
+    if not report["evidence"]["commands"]:
+        print("  (no supported local command detected)")
+    observed = report["evidence"]["observed"]
+    if observed:
+        print("\nObserved evidence (AILDV executed):")
+        for item in observed:
+            print(f"  [{item['status']}] {item['name']}")
+    print("\nDocs that may need updating:")
+    for impact in report["doc_impact"]:
+        print(f"  - {impact['suggestion']}")
+    if not report["doc_impact"]:
+        print("  (none detected)")
+    completion = report["completion"]
+    print(f"\nCompletion: {completion['status']}")
+    print(f"  {completion['note']}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -305,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         ("services", "Discover Compose services; start/stop only with approval"),
         ("api", "Discover OpenAPI endpoints; diff two contracts"),
         ("db", "Discover database tech and migrations (local only)"),
+        ("history", "Show local run history"),
     ):
         command = subparsers.add_parser(name, help=description)
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
@@ -322,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--run", action="store_true", help="Explicitly execute detected checks")
             command.add_argument("--timeout", type=int, default=300, help="Timeout per check in seconds")
             command.add_argument("--output", type=Path, help="Write machine-readable JSON results to a file")
+            command.add_argument("--history", action="store_true", help="Append a record to .aildv/history.json")
         if name == "services":
             command.add_argument("--start", action="store_true", help="Start pending services (needs --approve)")
             command.add_argument("--stop", action="store_true", help="Stop services (needs --approve)")
@@ -344,6 +371,15 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("request", help="Feature request text")
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
         command.add_argument("--json", action="store_true", help="Machine-readable JSON")
+
+    trace = subparsers.add_parser(
+        "trace", help="Requirement -> files -> evidence traceability"
+    )
+    trace.add_argument("request", help="Feature request text")
+    trace.add_argument("path", nargs="?", default=Path("."), type=Path)
+    trace.add_argument("--json", action="store_true", help="Machine-readable JSON")
+    trace.add_argument("--results", type=Path, help="A verify --output results file")
+    trace.add_argument("--claims", type=Path, help="Agent claims JSON (never treated as evidence)")
 
     diagnose = subparsers.add_parser(
         "diagnose", help="Diagnose a saved verification results file (no execution)"
@@ -405,6 +441,52 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(report, indent=2))
         else:
             _print_feature(report, args.feature_command)
+        return 0
+
+    if args.command == "trace":
+        from aildv.inspector import RepositoryInfo
+        from aildv.traceability import completion_report, traceability
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        plan = feature_plan(
+            root, args.request, info, output.get("projects", []),
+            output["classification"], output.get("project_config"),
+        )
+        results = None
+        if args.results:
+            try:
+                results = json.loads(args.results.expanduser().resolve().read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                parser.error(f"Cannot read results file: {args.results}")
+        claims = None
+        if args.claims:
+            try:
+                claims = json.loads(args.claims.expanduser().resolve().read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                parser.error(f"Cannot read claims file: {args.claims}")
+        trace = traceability(root, args.request, plan, output["classification"], results)
+        report = {**trace, "completion": completion_report(trace, claims)}
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_trace(report)
+        return 0
+
+    if args.command == "history":
+        from aildv.traceability import read_history
+        records = read_history(root)
+        if args.json:
+            print(json.dumps(records, indent=2))
+        else:
+            print("\nAILDV local history")
+            if not records:
+                print("  (no runs recorded; use `aildv verify --run --history`)")
+            for record in records:
+                print(f"  - {record.get('timestamp')} executed={record.get('executed')}")
+                for step in record.get("steps", []):
+                    print(f"      [{step.get('status')}] {step.get('name')}")
         return 0
 
     if args.command == "env":
@@ -522,6 +604,9 @@ def main(argv: list[str] | None = None) -> int:
         args.output.expanduser().resolve().write_text(
             json.dumps(payload, indent=2), encoding="utf-8"
         )
+    if args.history:
+        from aildv.traceability import record_history
+        record_history(root, payload)
     if args.json:
         print(json.dumps(payload, indent=2))
     else:

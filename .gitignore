@@ -33,6 +33,9 @@ htmlcov/
 # Type checkers
 .mypy_cache/
 
+# AILDV local run history
+.aildv/
+
 # Jupyter Notebook
 .ipynb_checkpoints
 
