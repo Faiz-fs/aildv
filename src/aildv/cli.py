@@ -152,6 +152,37 @@ def _print_feature(report: dict, command: str) -> None:
         print("\n".join(f"  - {note}" for note in notes))
 
 
+def _print_env(report: dict) -> None:
+    interpreter = report["interpreter"]
+    print("\nAILDV environment (read-only; nothing installed)")
+    print(f"Interpreter: {interpreter['path']} ({interpreter['source']})")
+    print("\nTest frameworks:")
+    for framework in report["test_frameworks"]:
+        state = "available" if framework["available"] is True else (
+            "unknown" if framework["available"] is None else "missing"
+        )
+        detail = f" — {framework['reason']}" if framework.get("reason") else ""
+        print(f"  - {framework['name']}: {state}{detail}")
+    if not report["test_frameworks"]:
+        print("  (none detected)")
+    docker = report["docker"]
+    print(f"\nDocker: {'available' if docker['available'] else 'not available'}")
+    if docker["compose_files"]:
+        print(f"  Compose files: {', '.join(docker['compose_files'])}")
+        services = ", ".join(docker["services"]) or "(none declared)"
+        print(f"  Services: {services}")
+    print("\nManifests:")
+    print("\n".join(f"  - {item}" for item in report["manifests"]) or "  (none detected)")
+    print("\nEnvironment variable names (values never read):")
+    print("\n".join(f"  - {name}" for name in report["env_var_names"]) or "  (none detected)")
+    if report["blocked"]:
+        print("\nBlocked:")
+        print("\n".join(f"  - {item}" for item in report["blocked"]))
+    if report["setup_recommendations"]:
+        print("\nSetup recommendations (not performed):")
+        print("\n".join(f"  - {item}" for item in report["setup_recommendations"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -163,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         ("inspect", "Inspect a repository without modifying it"),
         ("init", "Generate concise AI onboarding files"),
         ("verify", "Plan existing local checks; execution is opt-in"),
+        ("env", "Discover the local toolchain; never installs anything"),
     ):
         command = subparsers.add_parser(name, help=description)
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
@@ -226,6 +258,22 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(report, indent=2))
         else:
             _print_feature(report, args.feature_command)
+        return 0
+
+    if args.command == "env":
+        from aildv.environment import discover_environment
+        from aildv.inspector import RepositoryInfo
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        report = discover_environment(
+            root, info, output.get("projects", []), output.get("project_config")
+        )
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_env(report)
         return 0
 
     if args.command == "init":

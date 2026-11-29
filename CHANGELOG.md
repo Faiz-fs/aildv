@@ -32,4 +32,8 @@
   no LLM, no invented requirements.
 - Add `aildv feature context "<request>"`: compact, deterministic context
   bundle for an agent (capped `read_first`, no full-repo dump).
-- Full v0.2.0 end-to-end orchestration (M4–M5) remains future work.
+- Add `aildv env [path] [--json]`: read-only local toolchain discovery
+  (interpreter + source, test frameworks, manifests, Docker/Compose services,
+  env-var names only). Missing dependencies are `blocked` with setup
+  recommendations; nothing is installed or started.
+- Full v0.2.0 end-to-end execution hardening (M5) remains future work.

@@ -50,6 +50,10 @@ aildv verify D:\repo\project --run --timeout 300
 aildv feature plan "add caching to the order service" D:\repo\project
 aildv feature plan "add caching to the order service" D:\repo\project --json
 aildv feature context "add caching to the order service" D:\repo\project
+
+# Read-only local toolchain discovery (never installs anything)
+aildv env D:\repo\project
+aildv env D:\repo\project --json
 ```
 
 `verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests.
