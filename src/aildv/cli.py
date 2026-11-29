@@ -183,6 +183,34 @@ def _print_env(report: dict) -> None:
         print("\n".join(f"  - {item}" for item in report["setup_recommendations"]))
 
 
+def _print_services(report: dict, actions: list[dict]) -> None:
+    print("\nAILDV services (read-only unless --start/--stop --approve)")
+    if not report["compose_files"]:
+        print("  No Docker Compose file detected.")
+        return
+    print(f"Compose files: {', '.join(report['compose_files'])}")
+    print(f"Docker available: {'yes' if report['docker_available'] else 'no'}")
+    print("\nServices:")
+    for service in report["services"]:
+        state = "running" if service["running"] else "not running"
+        endpoints = ", ".join(service["endpoints"]) or "(no published ports)"
+        depends = ", ".join(service["depends_on"]) or "-"
+        print(f"  - {service['name']}: {state}; {endpoints}; depends_on: {depends}")
+    if not report["services"]:
+        print("  (none declared)")
+    if report["already_running"]:
+        print("\nAlready running (will not be started again): " + ", ".join(report["already_running"]))
+    print("\nStart plan (not executed):")
+    for plan in report["start_plan"]:
+        print(f"  - {' '.join(plan['argv'])}")
+    if not report["start_plan"]:
+        print("  (nothing pending)")
+    for action in actions:
+        print(f"\n[{action['status']}] {' '.join(action['argv'])}")
+        if action.get("reason"):
+            print(f"    {action['reason']}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -195,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         ("init", "Generate concise AI onboarding files"),
         ("verify", "Plan existing local checks; execution is opt-in"),
         ("env", "Discover the local toolchain; never installs anything"),
+        ("services", "Discover Compose services; start/stop only with approval"),
     ):
         command = subparsers.add_parser(name, help=description)
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
@@ -206,6 +235,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "verify":
             command.add_argument("--run", action="store_true", help="Explicitly execute detected checks")
             command.add_argument("--timeout", type=int, default=300, help="Timeout per check in seconds")
+        if name == "services":
+            command.add_argument("--start", action="store_true", help="Start pending services (needs --approve)")
+            command.add_argument("--stop", action="store_true", help="Stop services (needs --approve)")
+            command.add_argument("--approve", action="store_true", help="Explicit approval for start/stop")
+            command.add_argument("--timeout", type=int, default=60, help="Timeout per action in seconds")
 
     feature = subparsers.add_parser(
         "feature", help="Deterministic feature impact analysis (no network, no LLM)"
@@ -275,6 +309,29 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _print_env(report)
         return 0
+
+    if args.command == "services":
+        from aildv.inspector import RepositoryInfo
+        from aildv.orchestration import discover_services, start_services, stop_services
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        report = discover_services(root, info)
+        actions: list[dict] = []
+        if args.start or args.stop:
+            if not args.approve:
+                print("Refusing to start/stop services without --approve (explicit approval).")
+                return 2
+            if args.start:
+                actions = start_services(report, args.timeout)
+            if args.stop:
+                actions = stop_services(report, args.timeout)
+        if args.json:
+            print(json.dumps({**report, "actions": actions}, indent=2))
+        else:
+            _print_services(report, actions)
+        return 1 if any(a["status"] == "service-startup-failed" for a in actions) else 0
 
     if args.command == "init":
         from aildv.inspector import RepositoryInfo

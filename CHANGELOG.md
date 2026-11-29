@@ -1,15 +1,16 @@
 # Changelog
 
-## 0.1.0
+All notable changes to this project are documented here. This project follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- Preserve 0.1 inspector and all 52 previously supplied tests.
-- Recognize primary ASP.NET Core Web SDK application amid console/test projects.
-- Provide grouped project-boundary metadata in inspection JSON and concise CLI output.
-- Exclude known generated Flutter plugin files and ASP.NET static vendor libraries.
-- Add `aildv init [--dry-run] [--force]` to generate six tool-neutral AI guidance documents without overwriting existing files by default.
-- Add `aildv verify [--json] [--run] [--timeout]` for conservative local verification plans and explicitly approved execution.
-- Include AILDV Agent Skill instructions, README setup, and cross-language regression tests.
-- Does not perform autonomous Docker orchestration or produce/exercise custom E2E tests.
+## Unreleased — v0.3.0 development
+
+- Add `aildv services [path] [--json]`: discover the Docker Compose service
+  graph, published ports/URLs (no secrets), and which services already appear
+  to be listening. Start/stop require `--approve` and never start a duplicate
+  of a running service; a service that fails to become healthy is reported as
+  `service-startup-failed`, distinct from a test `failed`.
 
 ## 0.2.0
 
@@ -40,3 +41,14 @@
   output; counts are never invented and are parsed from redacted output.
 - Keep setup separate from tests and never execute `approval-required` steps;
   timeouts and missing runners never render as success.
+
+## 0.1.0
+
+- Preserve 0.1 inspector and all 52 previously supplied tests.
+- Recognize primary ASP.NET Core Web SDK application amid console/test projects.
+- Provide grouped project-boundary metadata in inspection JSON and concise CLI output.
+- Exclude known generated Flutter plugin files and ASP.NET static vendor libraries.
+- Add `aildv init [--dry-run] [--force]` to generate six tool-neutral AI guidance documents without overwriting existing files by default.
+- Add `aildv verify [--json] [--run] [--timeout]` for conservative local verification plans and explicitly approved execution.
+- Include AILDV Agent Skill instructions, README setup, and cross-language regression tests.
+- Does not perform autonomous Docker orchestration or produce/exercise custom E2E tests.

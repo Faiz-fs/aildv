@@ -2,6 +2,16 @@
 
 Short log of non-obvious choices and why. Newest first.
 
+## ADR-006 — Service start/stop needs explicit approval and never duplicates
+
+`aildv services` is read-only by default. `--start`/`--stop` require
+`--approve`; without it AILDV refuses (exit 2) and runs nothing. A service
+whose published local port is already accepting connections is reported as
+running and is never started again. Start/stop use argument arrays with
+`shell=False` and a timeout, and a service that fails to become healthy is
+reported as `service-startup-failed` so it is never confused with a test
+failure. AILDV still never deploys, destroys, or switches traffic.
+
 ## ADR-005 — Version bump policy
 
 Milestones bump the package version when their scope is complete (`0.2.0`
