@@ -7,6 +7,7 @@ from pathlib import Path
 
 from aildv.component_classifier import classify_components
 from aildv.config_reader import read_package_json
+from aildv.feature import feature_context, feature_plan
 from aildv.inspector import inspect_repository
 from aildv.onboarding import make_documents, write_documents
 from aildv.project_reader import read_projects
@@ -117,6 +118,40 @@ def _print_inspection(output: dict) -> None:
         print("\nWARNING: Scan limit reached; results are incomplete.")
 
 
+def _print_feature(report: dict, command: str) -> None:
+    print(f"\nAILDV feature {command} (deterministic; not a requirements document)")
+    print(f"Request: {report['request']}")
+    if command == "context":
+        print("\nRead first:")
+        print("\n".join(f"  - {path}" for path in report["read_first"]) or "  (nothing matched)")
+    else:
+        print("\nLikely components:")
+        for component in report["likely_components"]:
+            languages = ", ".join(component["languages"]) or "unknown"
+            print(f"  - {component['path']} ({component['role']}; {languages})")
+        if not report["likely_components"]:
+            print("  (none matched)")
+        for title, field in (
+            ("Relevant source files", "relevant_source_files"),
+            ("Tests", "tests"),
+            ("Config", "config"),
+            ("API definitions", "api_definitions"),
+            ("Docs", "docs"),
+            ("Contracts to preserve", "contracts_to_preserve"),
+        ):
+            print(f"\n{title}:")
+            print("\n".join(f"  - {path}" for path in report[field]) or "  (none detected)")
+    print("\nVerification commands (not executed):")
+    for step in report["verification_commands"]:
+        print(f"  [{step['status']}] {step['name']}: {' '.join(step['argv'])} ({step['category']})")
+    if not report["verification_commands"]:
+        print("  (no supported local command detected)")
+    notes = report.get("unknowns") if command == "plan" else report.get("notes")
+    if notes:
+        print("\nUnknowns:")
+        print("\n".join(f"  - {note}" for note in notes))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -140,8 +175,21 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--run", action="store_true", help="Explicitly execute detected checks")
             command.add_argument("--timeout", type=int, default=300, help="Timeout per check in seconds")
 
+    feature = subparsers.add_parser(
+        "feature", help="Deterministic feature impact analysis (no network, no LLM)"
+    )
+    feature_sub = feature.add_subparsers(dest="feature_command")
+    for name, description in (
+        ("plan", "Structured impact report for a feature request"),
+        ("context", "Compact, deterministic context bundle for an agent"),
+    ):
+        command = feature_sub.add_parser(name, help=description)
+        command.add_argument("request", help="Feature request text")
+        command.add_argument("path", nargs="?", default=Path("."), type=Path)
+        command.add_argument("--json", action="store_true", help="Machine-readable JSON")
+
     args = parser.parse_args(argv)
-    if args.command is None:
+    if args.command is None or (args.command == "feature" and args.feature_command is None):
         parser.print_help()
         return 0
     root = args.path.expanduser().resolve()
@@ -156,6 +204,28 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(output, indent=2))
         else:
             _print_inspection(output)
+        return 0
+
+    if args.command == "feature":
+        from aildv.inspector import RepositoryInfo
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        projects = output.get("projects", [])
+        package_config = output.get("project_config")
+        if args.feature_command == "plan":
+            report = feature_plan(
+                root, args.request, info, projects, output["classification"], package_config
+            )
+        else:
+            report = feature_context(
+                root, args.request, info, projects, output["classification"], package_config
+            )
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_feature(report, args.feature_command)
         return 0
 
     if args.command == "init":

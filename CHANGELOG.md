@@ -26,4 +26,10 @@
   as unsupported infrastructure, not local tests.
 - Add a sanitized real-shape CI regression fixture with Windows/POSIX path and
   quoting coverage.
-- Full v0.2.0 end-to-end feature orchestration (M3–M5) remains future work.
+- Add `aildv feature plan "<request>" [--json]`: deterministic impact report
+  (likely components, source files, tests, config, API definitions, docs,
+  contracts to preserve, verification commands, explicit Unknowns). No network,
+  no LLM, no invented requirements.
+- Add `aildv feature context "<request>"`: compact, deterministic context
+  bundle for an agent (capped `read_first`, no full-repo dump).
+- Full v0.2.0 end-to-end orchestration (M4–M5) remains future work.

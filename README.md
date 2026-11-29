@@ -45,9 +45,24 @@ aildv verify D:\repo\project --json
 
 # Explicit opt-in to execute the detected commands locally
 aildv verify D:\repo\project --run --timeout 300
+
+# Deterministic feature impact analysis (no network, no LLM)
+aildv feature plan "add caching to the order service" D:\repo\project
+aildv feature plan "add caching to the order service" D:\repo\project --json
+aildv feature context "add caching to the order service" D:\repo\project
 ```
 
 `verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests.
+
+### Feature impact analysis
+
+`aildv feature plan "<request>"` reports the repository evidence a request is
+likely to touch — components, source files, tests, config, API definitions,
+docs, contracts to preserve, and local verification commands — plus an explicit
+**Unknowns** section. `aildv feature context "<request>"` emits a smaller,
+deterministic bundle for an agent to read first. Both are heuristic
+(path/keyword/manifest matching over inspected metadata): no network, no LLM
+calls, and no invented requirements. Repeated runs are identical.
 
 ### Generated files
 
