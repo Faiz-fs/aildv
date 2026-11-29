@@ -2,8 +2,14 @@
 
 import argparse
 import json
+import logging
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+
+from aildv.results import envelope
+
+LOGGER = logging.getLogger("aildv")
 
 from aildv.component_classifier import classify_components
 from aildv.config_reader import read_package_json
@@ -20,7 +26,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.7.0"
+        return "0.8.0"
 
 
 def _inspect(root: Path) -> dict:
@@ -320,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="aildv", description="AI-Assisted Local Development and Verification",
     )
     parser.add_argument("--version", action="version", version=f"AILDV {get_version()}")
+    parser.add_argument("--verbose", action="store_true", help="Log progress to stderr")
     subparsers = parser.add_subparsers(dest="command")
 
     for name, description in (
@@ -336,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
         if name != "init":
             command.add_argument("--json", action="store_true", help="Machine-readable JSON")
+        if name == "inspect":
+            command.add_argument("--cache", action="store_true", help="Reuse a signature-validated local cache")
         if name == "init":
             command.add_argument("--dry-run", action="store_true", help="Preview files without writing")
             command.add_argument("--force", action="store_true", help="Replace existing target docs")
@@ -388,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
     diagnose.add_argument("--json", action="store_true", help="Machine-readable JSON")
 
     args = parser.parse_args(argv)
+    if args.verbose:
+        logging.basicConfig(level=logging.DEBUG, stream=sys.stderr, format="%(levelname)s %(message)s")
     if args.command is None or (args.command == "feature" and args.feature_command is None):
         parser.print_help()
         return 0
@@ -413,7 +424,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "verify" and not 1 <= args.timeout <= 3600:
         parser.error("--timeout must be between 1 and 3600 seconds")
 
-    output = _inspect(root)
+    use_cache = bool(getattr(args, "cache", False))
+    output = None
+    if use_cache:
+        from aildv.cache import read_cache
+        output = read_cache(root, "inspect")
+        LOGGER.debug("cache %s for %s", "hit" if output is not None else "miss", root)
+    if output is None:
+        output = _inspect(root)
+        if use_cache:
+            from aildv.cache import write_cache
+            write_cache(root, "inspect", output)
     if args.command == "inspect":
         if args.json:
             print(json.dumps(output, indent=2))
@@ -599,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     )})
     plan = verification_plan(root, info, output.get("projects", []), output.get("project_config"))
     result = redact_data(execute_plan(plan, args.timeout) if args.run else plan)
-    payload = {"executed": args.run, "steps": result}
+    payload = envelope("verify", {"executed": args.run, "steps": result})
     if args.output:
         args.output.expanduser().resolve().write_text(
             json.dumps(payload, indent=2), encoding="utf-8"

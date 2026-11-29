@@ -4,6 +4,17 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.8.0
+
+- Add adapter interfaces and registries for framework detection, CI providers,
+  and verification adapters; `verification_plan` now delegates to them. See
+  `docs/EXTENDING.md` for a worked example.
+- Add `schema_version` and `command` to machine-readable results, and a
+  `--verbose` flag that logs to stderr.
+- Add an opt-in, signature-invalidated local cache (`aildv inspect --cache`).
+- Harden malformed-config handling and guarantee interrupted runs never render
+  as success.
+
 ## 0.7.0
 
 - Add `aildv trace "<request>" [path] [--json]`: requirement → files →
