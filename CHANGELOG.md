@@ -11,7 +11,7 @@
 - Include AILDV Agent Skill instructions, README setup, and cross-language regression tests.
 - Does not perform autonomous Docker orchestration or produce/exercise custom E2E tests.
 
-## Unreleased — v0.2.0 development, M2
+## 0.2.0
 
 - Discover literal local test commands in GitLab CI without executing configuration.
 - Preserve CI file/job provenance, working directory, and setup prerequisites.

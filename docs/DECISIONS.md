@@ -1,0 +1,41 @@
+# Decisions (ADR-style)
+
+Short log of non-obvious choices and why. Newest first.
+
+## ADR-005 — Version bump policy
+
+Milestones bump the package version when their scope is complete (`0.2.0`
+after M2–M5). The jump to `1.0.0`, the git tag, and any publish are gated on
+the v1.0.0 release gate (roadmap section 7) and require explicit human
+approval. `get_version()` reads installed package metadata and the CLI
+fallback constant is kept in sync with `pyproject.toml`.
+
+## ADR-004 — Test summaries are parsed, never invented
+
+`verify --run` attaches a `summary` only when the runner's own output reports
+counts (pytest, unittest, go, dotnet, flutter). Unknown runners yield
+`summary: null`. Summaries are parsed from the already-redacted output so a
+summary can never leak a secret that the raw output redaction removed.
+
+## ADR-003 — Environment discovery reports names, never values
+
+`aildv env` reads environment-variable *names* from Compose `environment`
+blocks and GitLab CI `variables` (keys only) and never reads or prints values.
+Missing dependencies are `blocked` with a setup recommendation, never
+`failed`, and AILDV never installs anything or starts a service.
+
+## ADR-002 — Feature analysis is deterministic heuristics, no LLM
+
+`aildv feature plan/context` uses path/keyword/manifest matching over
+already-inspected metadata. No network access, no LLM calls, and no invented
+requirements: anything not determinable from repository evidence is listed
+under `unknowns`. Repeated runs on the same input are byte-identical.
+
+## ADR-001 — CI jobs are classified, never silently dropped
+
+Every job-like entry in `.gitlab-ci.yml` produces exactly one plan entry with
+a `category` and, when not runnable, a human-readable `reason`. Jobs that
+reach Docker, an external API, AWS, or similar are `approval-required` (or
+`blocked` when the executable is missing) and are never auto-run, even with
+`--run`. This trades a little verbosity for the safety guarantee that no
+dangerous job can disappear from the plan.

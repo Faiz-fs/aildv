@@ -2,7 +2,7 @@
 
 A read-only-first, cross-language CLI that **inspects existing repositories** and creates **tool-neutral, short AI collaboration instructions** without replacing your framework, tests, deployment tooling, or repository conventions.
 
-Current release: **0.1.0 (local MVP)**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof.
+Current release: **0.2.0**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof.
 
 ## Prerequisites
 
@@ -144,5 +144,4 @@ unless `--run` is explicitly supplied. Executing a local test may invoke
 repository-controlled scripts, so review the plan before opting in. GitLab
 `include`, `extends`, conditional `rules`, shell expansion, and CI-only
 environments are not fully resolved by M2. The original v0.1.0 commands and
-JSON keys remain available. This is an incremental development milestone;
-package version remains 0.1.0 until the v0.2.0 release.
+JSON keys remain available.
