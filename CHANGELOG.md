@@ -4,6 +4,14 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.6.0
+
+- Add `aildv diagnose <results.json> [--json]`: parse a saved verification
+  results file into failure kind, cause, failing tests, files, and per-component
+  groups; propose a targeted re-run then the full suite; detect retry loops.
+  AILDV never rewrites application code.
+- Extend failure classification with `environment` and `api` kinds.
+
 ## 0.5.0
 
 - Add a standard handoff template at `ai/handoff.md` (separates observed

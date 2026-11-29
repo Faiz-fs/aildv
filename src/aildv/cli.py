@@ -20,7 +20,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.5.0"
+        return "0.6.0"
 
 
 def _inspect(root: Path) -> dict:
@@ -265,6 +265,31 @@ def _print_db(report: dict) -> None:
         print("  (none declared)")
 
 
+def _print_diagnosis(report: dict) -> None:
+    print("\nAILDV diagnosis (from saved results; nothing executed)")
+    if not report["failures"]:
+        print("  No failed steps in the results file.")
+        return
+    for failure in report["failures"]:
+        print(f"\n[{failure['kind']}] {failure['name']}")
+        if failure["cause"]:
+            print(f"  Cause: {failure['cause']}")
+        if failure["failing_tests"]:
+            print(f"  Failing tests: {', '.join(failure['failing_tests'][:10])}")
+        if failure["files"]:
+            print(f"  Files: {', '.join(failure['files'][:10])}")
+        recovery = failure["recovery"]
+        for command in recovery["targeted"]:
+            print(f"  Targeted re-run: {' '.join(command)}")
+        print(f"  Full suite: {' '.join(recovery['full'])}")
+    if report["grouped_by_component"]:
+        print("\nGrouped by component:")
+        for component, tests in report["grouped_by_component"].items():
+            print(f"  - {component}: {', '.join(tests)}")
+    if report["retry_loop_detected"]:
+        print("\nWARNING: the same failure signature repeated (possible retry loop).")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -320,10 +345,32 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
         command.add_argument("--json", action="store_true", help="Machine-readable JSON")
 
+    diagnose = subparsers.add_parser(
+        "diagnose", help="Diagnose a saved verification results file (no execution)"
+    )
+    diagnose.add_argument("results", type=Path, help="Path to a verify --output JSON file")
+    diagnose.add_argument("--json", action="store_true", help="Machine-readable JSON")
+
     args = parser.parse_args(argv)
     if args.command is None or (args.command == "feature" and args.feature_command is None):
         parser.print_help()
         return 0
+
+    if args.command == "diagnose":
+        from aildv.diagnosis import diagnose_results
+        results_path = args.results.expanduser().resolve()
+        if not results_path.is_file():
+            parser.error(f"Results file not found: {results_path}")
+        try:
+            payload = json.loads(results_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            parser.error(f"Cannot read results file: {results_path}")
+        report = diagnose_results(payload)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_diagnosis(report)
+        return 1 if report["failures"] else 0
     root = args.path.expanduser().resolve()
     if not root.is_dir():
         parser.error(f"Repository directory not found: {root}")

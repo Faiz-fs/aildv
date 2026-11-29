@@ -70,6 +70,10 @@ aildv api D:\repo\project --base old-openapi.yml --head new-openapi.yml
 
 # Discover database tech and migrations (local 127.0.0.1 probes only)
 aildv db D:\repo\project
+
+# Diagnose a saved verification results file (nothing executed)
+aildv verify D:\repo\project --run --json --output results.json
+aildv diagnose results.json
 ```
 
 `verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests. Executed steps report a preserved argument array, exit code, duration, capped and redacted output, and — when the runner reports one — a parsed test summary (counts and detail line, never invented). `approval-required` steps are never executed.
