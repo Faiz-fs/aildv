@@ -84,6 +84,35 @@ def test_missing_module_at_runtime_is_blocked(tmp_path, monkeypatch):
     assert result["exit_code"] == 1
 
 
+def test_timed_out_run_is_not_success(tmp_path, monkeypatch):
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+
+    def fake_run(argv, **kwargs):
+        if argv[1] == "-c":
+            return __import__("types").SimpleNamespace(returncode=0, stdout="True\n", stderr="")
+        raise subprocess.TimeoutExpired(cmd=argv, timeout=kwargs.get("timeout", 1))
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([_step(tmp_path)], timeout=1)[0]
+    assert result["status"] == "timed-out"
+    assert result["duration_seconds"] == 1
+    assert "exit_code" not in result or result.get("exit_code") is None
+
+
+def test_command_output_is_truncated(tmp_path, monkeypatch):
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+
+    def fake_run(argv, **kwargs):
+        if argv[1] == "-c":
+            return __import__("types").SimpleNamespace(returncode=0, stdout="True\n", stderr="")
+        return __import__("types").SimpleNamespace(returncode=1, stdout="x" * 7000, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([_step(tmp_path)])[0]
+    assert result["status"] == "failed"
+    assert len(result["output"]) <= 6000
+
+
 def test_command_output_is_redacted(tmp_path, monkeypatch):
     """Completed checks must not return bearer tokens or cloud secrets in reports."""
     monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
@@ -103,3 +132,68 @@ def test_command_output_is_redacted(tmp_path, monkeypatch):
     assert "local-short-lived" not in result["output"]
     assert "not-for-logs" not in result["output"]
     assert "[REDACTED]" in result["output"]
+
+
+def _run_with_stdout(tmp_path, monkeypatch, stdout, returncode=0):
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+
+    def fake_run(argv, **kwargs):
+        if argv[1] == "-c":
+            return SimpleNamespace(returncode=0, stdout="True\n", stderr="")
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return verification.execute_plan([_step(tmp_path)])[0]
+
+
+def test_pytest_summary_is_parsed(tmp_path, monkeypatch):
+    result = _run_with_stdout(tmp_path, monkeypatch, "2 passed, 1 skipped in 0.10s\n")
+    assert result["status"] == "passed"
+    assert result["summary"]["runner"] == "pytest"
+    assert result["summary"]["passed"] == 2
+    assert result["summary"]["skipped"] == 1
+
+
+def test_pytest_failure_summary_is_parsed(tmp_path, monkeypatch):
+    result = _run_with_stdout(
+        tmp_path, monkeypatch, "1 failed, 2 passed in 0.10s\n", returncode=1
+    )
+    assert result["status"] == "failed"
+    assert result["summary"]["failed"] == 1
+    assert result["summary"]["passed"] == 2
+
+
+def test_unittest_summary_is_parsed(tmp_path, monkeypatch):
+    step = {"name": "Python tests", "argv": ["python", "-m", "unittest", "discover"],
+            "cwd": str(tmp_path), "status": "planned"}
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+
+    def fake_run(argv, **kwargs):
+        return SimpleNamespace(returncode=0, stdout="Ran 3 tests in 0.02s\n\nOK\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["summary"]["runner"] == "unittest"
+    assert result["summary"]["passed"] == 3
+    assert result["summary"]["detail"] == "OK"
+
+
+def test_unknown_runner_has_no_summary(tmp_path, monkeypatch):
+    step = {"name": "Custom", "argv": ["python", "custom_runner.py"],
+            "cwd": str(tmp_path), "status": "planned"}
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+
+    def fake_run(argv, **kwargs):
+        return SimpleNamespace(returncode=0, stdout="everything is fine\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["summary"] is None
+
+
+def test_summary_never_leaks_secrets(tmp_path, monkeypatch):
+    result = _run_with_stdout(
+        tmp_path, monkeypatch,
+        "2 passed in 0.1s\nAuthorization: Bearer local-short-lived\n",
+    )
+    assert "local-short-lived" not in str(result["summary"])

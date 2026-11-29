@@ -36,4 +36,7 @@
   (interpreter + source, test frameworks, manifests, Docker/Compose services,
   env-var names only). Missing dependencies are `blocked` with setup
   recommendations; nothing is installed or started.
-- Full v0.2.0 end-to-end execution hardening (M5) remains future work.
+- Parse a structured test `summary` (counts + detail) from executed runner
+  output; counts are never invented and are parsed from redacted output.
+- Keep setup separate from tests and never execute `approval-required` steps;
+  timeouts and missing runners never render as success.

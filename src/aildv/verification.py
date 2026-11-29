@@ -1,6 +1,7 @@
 """Discover conservative verification commands; execute only with explicit opt-in."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,6 +118,71 @@ def _missing_python_module(python: str, module: str, cwd: str) -> str | None:
     return None
 
 
+def _parse_test_summary(argv: list[str], output: str) -> dict[str, Any] | None:
+    """Best-effort parse of a runner's own summary; never invents counts.
+
+    Returns a uniform dict of counts (None where the runner does not report
+    them) plus the matched detail line, or None when no summary was found.
+    """
+    tail = output[-4000:]
+    summary: dict[str, Any] = {
+        "runner": None, "passed": None, "failed": None,
+        "skipped": None, "errors": None, "detail": None,
+    }
+
+    def count(name: str) -> int | None:
+        match = re.search(rf"(\d+)\s+{name}\b", tail)
+        return int(match.group(1)) if match else None
+
+    if len(argv) >= 3 and argv[1:3] == ["-m", "pytest"]:
+        summary["runner"] = "pytest"
+        summary.update(
+            passed=count("passed"), failed=count("failed"),
+            skipped=count("skipped"), errors=count("errors?"),
+        )
+        line = re.search(r"(?m)^.*\b\d+\s+(?:passed|failed|error).*$", tail)
+        summary["detail"] = line.group(0).strip() if line else None
+    elif len(argv) >= 3 and argv[1:3] == ["-m", "unittest"]:
+        summary["runner"] = "unittest"
+        ran = re.search(r"Ran (\d+) tests?", tail)
+        if ran:
+            total = int(ran.group(1))
+            failed = re.search(r"failures=(\d+)", tail)
+            errors = re.search(r"errors=(\d+)", tail)
+            summary.update(
+                passed=total - int(failed.group(1) if failed else 0)
+                - int(errors.group(1) if errors else 0),
+                failed=int(failed.group(1)) if failed else 0,
+                errors=int(errors.group(1)) if errors else 0,
+            )
+        summary["detail"] = "OK" if re.search(r"(?m)^OK\b", tail) else None
+    elif argv[:2] == ["go", "test"]:
+        summary["runner"] = "go"
+        ok = len(re.findall(r"(?m)^ok\s", tail))
+        failed = len(re.findall(r"(?m)^(?:FAIL|---\s+FAIL)", tail))
+        summary["detail"] = f"{ok} package(s) ok, {failed} failing" if (ok or failed) else None
+    elif argv[:2] == ["dotnet", "test"]:
+        summary["runner"] = "dotnet"
+        match = re.search(r"Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+)", tail)
+        if match:
+            summary.update(
+                failed=int(match.group(1)), passed=int(match.group(2)),
+                skipped=int(match.group(3)), detail=match.group(0),
+            )
+    elif argv[:2] == ["flutter", "test"]:
+        summary["runner"] = "flutter"
+        if "All tests passed" in tail:
+            summary["detail"] = "All tests passed"
+        elif "Some tests failed" in tail:
+            summary["detail"] = "Some tests failed"
+
+    if summary["runner"] is None or all(
+        summary[key] is None for key in ("passed", "failed", "skipped", "errors", "detail")
+    ):
+        return None
+    return summary
+
+
 def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[str, Any]]:
     """Run explicitly approved checks; unavailable runners are blocked, not failed."""
     results = []
@@ -156,13 +222,15 @@ def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[s
             missing = completed.returncode != 0 and (
                 "No module named pytest" in output or "No module named 'pytest'" in output
             ) and len(argv) >= 3 and argv[1:3] == ["-m", "pytest"]
+            safe_output = redact(output)
             result.update(
                 status="blocked" if missing else (
                     "passed" if completed.returncode == 0 else "failed"
                 ),
                 exit_code=completed.returncode,
                 duration_seconds=round(time.monotonic() - started, 2),
-                output=redact(output),
+                output=safe_output,
+                summary=_parse_test_summary(argv, safe_output),
             )
             if missing:
                 result["reason"] = "Python module unavailable: pytest (selected interpreter)"

@@ -56,7 +56,7 @@ aildv env D:\repo\project
 aildv env D:\repo\project --json
 ```
 
-`verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests.
+`verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests. Executed steps report a preserved argument array, exit code, duration, capped and redacted output, and — when the runner reports one — a parsed test summary (counts and detail line, never invented). `approval-required` steps are never executed.
 
 ### Feature impact analysis
 
