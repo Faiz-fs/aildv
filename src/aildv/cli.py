@@ -9,7 +9,7 @@ from aildv.component_classifier import classify_components
 from aildv.config_reader import read_package_json
 from aildv.feature import feature_context, feature_plan
 from aildv.inspector import inspect_repository
-from aildv.onboarding import make_documents, write_documents
+from aildv.onboarding import make_agent_documents, make_documents, write_documents
 from aildv.project_reader import read_projects
 from aildv.redaction import redact_data
 from aildv.verification import execute_plan, verification_plan
@@ -20,7 +20,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.4.0"
+        return "0.5.0"
 
 
 def _inspect(root: Path) -> dict:
@@ -288,9 +288,15 @@ def main(argv: list[str] | None = None) -> int:
         if name == "init":
             command.add_argument("--dry-run", action="store_true", help="Preview files without writing")
             command.add_argument("--force", action="store_true", help="Replace existing target docs")
+            command.add_argument(
+                "--agents",
+                help="Comma-separated thin per-agent pointer files "
+                     "(claude,gemini,codex,cursor,antigravity)",
+            )
         if name == "verify":
             command.add_argument("--run", action="store_true", help="Explicitly execute detected checks")
             command.add_argument("--timeout", type=int, default=300, help="Timeout per check in seconds")
+            command.add_argument("--output", type=Path, help="Write machine-readable JSON results to a file")
         if name == "services":
             command.add_argument("--start", action="store_true", help="Start pending services (needs --approve)")
             command.add_argument("--stop", action="store_true", help="Stop services (needs --approve)")
@@ -440,6 +446,8 @@ def main(argv: list[str] | None = None) -> int:
             root, info, output["classification"], output.get("projects", []),
             output.get("project_config"),
         )
+        if args.agents:
+            documents.update(make_agent_documents(args.agents.split(",")))
         if args.dry_run:
             print(f"AILDV onboarding dry run: {root}")
             for relative, content in documents.items():
@@ -462,8 +470,13 @@ def main(argv: list[str] | None = None) -> int:
     )})
     plan = verification_plan(root, info, output.get("projects", []), output.get("project_config"))
     result = redact_data(execute_plan(plan, args.timeout) if args.run else plan)
+    payload = {"executed": args.run, "steps": result}
+    if args.output:
+        args.output.expanduser().resolve().write_text(
+            json.dumps(payload, indent=2), encoding="utf-8"
+        )
     if args.json:
-        print(json.dumps({"executed": args.run, "steps": result}, indent=2))
+        print(json.dumps(payload, indent=2))
     else:
         print("AILDV verification " + ("results" if args.run else "plan (not executed)"))
         if not result:

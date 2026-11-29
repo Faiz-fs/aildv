@@ -36,6 +36,9 @@ aildv init D:\repo\project --dry-run
 # Write only missing AI docs, preserving all pre-existing files
 aildv init D:\repo\project
 
+# Optional thin per-agent pointer files (canonical guidance stays in AGENTS.md)
+aildv init D:\repo\project --agents claude,gemini,cursor
+
 # Explicitly replace those generated document paths (review first)
 aildv init D:\repo\project --force
 
@@ -93,6 +96,7 @@ calls, and no invented requirements. Repeated runs are identical.
 | `ai/test-matrix.md` | discovered check commands, explicitly *not run* |
 | `ai/qa-test-guide.md` | reusable functional/E2E QA checklist |
 | `ai/report-template.md` | actual pass/fail/skip evidence template |
+| `ai/handoff.md` | standard handoff format (observed vs claimed evidence) |
 
 The CLI does not overwrite these files unless `--force` is explicitly supplied.
 

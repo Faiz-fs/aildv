@@ -4,6 +4,15 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.0
+
+- Add a standard handoff template at `ai/handoff.md` (separates observed
+  evidence from agent claims).
+- Add opt-in thin per-agent pointer files via
+  `aildv init --agents claude,gemini,codex,cursor,antigravity`; the canonical
+  guidance stays in `AGENTS.md` and `ai/`.
+- Add `aildv verify --json --output <file>` for machine-readable results.
+
 ## 0.4.0
 
 - Add `aildv api [path] [--json] [--request TEXT]`: discover OpenAPI/Swagger
