@@ -118,3 +118,93 @@ def test_scan_limit_is_reported(tmp_path):
 
     assert result.files_scanned == 2
     assert result.truncated is True
+
+
+def test_unittest_suite_is_not_misidentified_as_pytest(tmp_path):
+    app = tmp_path / "app"
+    (app / "tests").mkdir(parents=True)
+    (app / "requirements.txt").write_text("flask\n", encoding="utf-8")
+    (app / "tests" / "test_routes.py").write_text(
+        "import unittest\n\nclass RouteTests(unittest.TestCase):\n"
+        "    def test_ok(self):\n        self.assertTrue(True)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".gitlab-ci.yml").write_text(
+        'test:\n  script:\n    - cd app\n'
+        '    - python -m unittest discover -s tests -p "test_*.py"\n',
+        encoding="utf-8",
+    )
+
+    result = inspect_repository(tmp_path)
+
+    assert "unittest" in result.test_tools
+    assert "pytest" not in result.test_tools
+    assert "app/tests/test_routes.py" in result.matched_files["unittest"]
+
+
+def test_pytest_explicit_import_detected(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_example.py").write_text(
+        "import pytest\n\n@pytest.mark.slow\ndef test_example():\n    assert True\n",
+        encoding="utf-8",
+    )
+
+    result = inspect_repository(tmp_path)
+
+    assert "pytest" in result.test_tools
+    assert "unittest" not in result.test_tools
+
+
+def test_mixed_python_frameworks_detected(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_unit.py").write_text(
+        "from unittest import TestCase\nclass Tests(TestCase):\n    pass\n",
+        encoding="utf-8",
+    )
+    (tests / "test_pytest.py").write_text("import pytest\n", encoding="utf-8")
+
+    result = inspect_repository(tmp_path)
+
+    assert {"unittest", "pytest"}.issubset(result.test_tools)
+
+
+def test_python_test_filename_alone_is_not_framework_evidence(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_unknown.py").write_text(
+        "def test_something():\n    assert True\n", encoding="utf-8"
+    )
+
+    result = inspect_repository(tmp_path)
+
+    assert "pytest" not in result.test_tools
+    assert "unittest" not in result.test_tools
+
+
+def test_pyproject_without_pytest_configuration_does_not_imply_pytest(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0.1.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "test_app.py").write_text(
+        "import unittest\n\nclass TestApp(unittest.TestCase):\n    pass\n",
+        encoding="utf-8",
+    )
+
+    result = inspect_repository(tmp_path)
+
+    assert "unittest" in result.test_tools
+    assert "pytest" not in result.test_tools
+
+
+def test_pyproject_explicit_pytest_config_detected(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0.1.0"\n'
+        '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n',
+        encoding="utf-8",
+    )
+
+    result = inspect_repository(tmp_path)
+
+    assert "pytest" in result.test_tools

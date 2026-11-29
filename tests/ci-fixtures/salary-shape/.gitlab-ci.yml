@@ -1,0 +1,54 @@
+stages:
+  - prepare
+  - test
+  - release
+
+prepare-environment:
+  stage: prepare
+  script:
+    - python -m pip install -r requirements.txt
+
+unit-tests:
+  stage: test
+  before_script:
+    - cd app
+  script:
+    - python -m coverage run --omit="tests/*" -m unittest discover -s tests -p "test_*.py"
+
+integration-tests:
+  stage: test
+  services:
+    - postgres:15
+  script:
+    - docker-compose up -d
+    - python -m pytest -q tests/integration
+
+api-tests:
+  stage: test
+  script:
+    - newman run tests/api.postman_collection.json
+
+smoke-tests:
+  stage: test
+  script:
+    - python -m pytest -q tests/smoke
+
+performance-tests:
+  stage: test
+  script:
+    - jmeter -n -t tests/load.jmx -l results.jtl
+
+security-scan:
+  stage: test
+  script:
+    - owasp dependency-check --project app --format ALL
+
+release:
+  stage: release
+  script:
+    - terraform apply -auto-approve
+
+undocumented-job:
+  stage: test
+  script:
+    - echo hello world

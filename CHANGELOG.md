@@ -10,3 +10,20 @@
 - Add `aildv verify [--json] [--run] [--timeout]` for conservative local verification plans and explicitly approved execution.
 - Include AILDV Agent Skill instructions, README setup, and cross-language regression tests.
 - Does not perform autonomous Docker orchestration or produce/exercise custom E2E tests.
+
+## Unreleased — v0.2.0 development, M2
+
+- Discover literal local test commands in GitLab CI without executing configuration.
+- Preserve CI file/job provenance, working directory, and setup prerequisites.
+- Classify every CI job (none silently dropped) as `local-unit`, `integration`,
+  `api`, `smoke`, `performance`, `external-scan`, `deployment`, `setup`, or
+  `unknown`; each non-runnable job carries a human-readable reason.
+- Report non-runnable jobs as `unsupported`, `blocked`, or `approval-required`;
+  a `planned` step is never rendered as passed before it is executed.
+- Keep dependency-installation statements as `prerequisites`, never auto-run.
+- Mark Docker Compose, Newman, and JMeter/k6 jobs `approval-required` (or
+  `blocked` when the executable is missing); treat AWS/kubectl/terraform jobs
+  as unsupported infrastructure, not local tests.
+- Add a sanitized real-shape CI regression fixture with Windows/POSIX path and
+  quoting coverage.
+- Full v0.2.0 end-to-end feature orchestration (M3–M5) remains future work.

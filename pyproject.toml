@@ -9,7 +9,7 @@ description = "AI-Assisted Local Development and Verification"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = []
+dependencies = ["PyYAML>=6,<7"]
 
 [project.optional-dependencies]
 dev = [

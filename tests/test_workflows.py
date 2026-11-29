@@ -135,3 +135,13 @@ def test_inspect_json_always_contains_classification(tmp_path, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["classification"]["primary_project"]["path"] == "."
     assert result["classification"]["project_map"][0]["path"] == "."
+
+
+def test_inspection_hides_secret_in_declared_script(tmp_path, capsys):
+    put(tmp_path, "package.json", json.dumps({
+        "name": "example", "scripts": {"test": "curl --token temporary-secret"},
+    }))
+    assert main(["inspect", str(tmp_path), "--json"]) == 0
+    output = capsys.readouterr().out
+    assert "temporary-secret" not in output
+    assert "[REDACTED]" in output

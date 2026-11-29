@@ -102,3 +102,28 @@ foreach ($repo in $repositories.GetEnumerator()) {
 ```
 
 For maintainers: tests are under `tests/`; local CLI entry point is `aildv.cli:main`; the packaged Agent Skill guidance is in `skills/aildv-onboard/SKILL.md`. Verify the CLI in a fresh environment with `python -m pytest -q` before releasing.
+
+### GitLab CI verification discovery (v0.2.0 development: M2)
+
+`aildv verify .` now also reads a repository's `.gitlab-ci.yml` or
+`.gitlab-ci.yaml` (up to 512 KB), without executing CI scripts during
+inspection. It recognizes literal local test-runner commands including
+`python -m unittest`, `python -m pytest`, coverage-wrapped Python tests,
+`go test`, `dotnet test`, `flutter test`, basic Maven/Gradle test commands,
+and `npm/pnpm/yarn/bun run test`. A literal `cd app` sets the command's working
+directory. Discovered commands include their CI job and file origin.
+
+Unsupported, dynamic, inherited and shell-chained commands are shown as
+`unsupported` and are **not executable** by AILDV. Setup statements are
+listed as prerequisites, not run automatically. Every CI job is classified
+(`local-unit`, `integration`, `api`, `smoke`, `performance`, `external-scan`,
+`deployment`, `setup`, `unknown`) and none is silently dropped; each
+non-runnable job carries a human-readable reason. Jobs needing Docker,
+external APIs, or AWS are `approval-required` (or `blocked` when the tool is
+missing) and are never auto-run. `verify` remains a side-effect-free preview
+unless `--run` is explicitly supplied. Executing a local test may invoke
+repository-controlled scripts, so review the plan before opting in. GitLab
+`include`, `extends`, conditional `rules`, shell expansion, and CI-only
+environments are not fully resolved by M2. The original v0.1.0 commands and
+JSON keys remain available. This is an incremental development milestone;
+package version remains 0.1.0 until the v0.2.0 release.

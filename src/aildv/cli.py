@@ -10,6 +10,7 @@ from aildv.config_reader import read_package_json
 from aildv.inspector import inspect_repository
 from aildv.onboarding import make_documents, write_documents
 from aildv.project_reader import read_projects
+from aildv.redaction import redact_data
 from aildv.verification import execute_plan, verification_plan
 
 
@@ -32,7 +33,7 @@ def _inspect(root: Path) -> dict:
         output["project_config"] = package_config
     if projects:
         output["projects"] = projects
-    return output
+    return redact_data(output)
 
 
 def _print_inspection(output: dict) -> None:
@@ -188,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         "matched_files", "files_scanned", "truncated",
     )})
     plan = verification_plan(root, info, output.get("projects", []), output.get("project_config"))
-    result = execute_plan(plan, args.timeout) if args.run else plan
+    result = redact_data(execute_plan(plan, args.timeout) if args.run else plan)
     if args.json:
         print(json.dumps({"executed": args.run, "steps": result}, indent=2))
     else:
@@ -197,6 +198,12 @@ def main(argv: list[str] | None = None) -> int:
             print("  No supported verification commands detected; review repository CI manually.")
         for step in result:
             print(f"  [{step['status']}] {step['name']}: {' '.join(step['argv'])}")
+            source = step.get("source")
+            if source:
+                print(f"    Source: {source.get('file', '?')} / {source.get('job', '?')}")
+                print(f"    Working directory: {step['cwd']}")
+            if step.get("prerequisites"):
+                print(f"    Setup statements (not executed automatically): {len(step['prerequisites'])}")
             if step.get("reason"):
                 print(f"    {step['reason']}")
             if step.get("output"):
