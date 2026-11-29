@@ -4,7 +4,21 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased — v0.3.0 development
+## 0.4.0
+
+- Add `aildv api [path] [--json] [--request TEXT]`: discover OpenAPI/Swagger
+  definitions and endpoints, match a request to affected endpoints, and list
+  Postman/Newman collections.
+- Add `aildv api --base <old> --head <new>`: classify OpenAPI contract changes
+  as breaking or additive (exit 1 when breaking).
+- Add `aildv db [path] [--json]`: database technology, migration tooling, and
+  local database services. AILDV only probes `127.0.0.1`; it never connects to
+  a remote or production database.
+- Attach `failure_kind` (infrastructure/build/integration/test/unknown) to
+  failed verification steps so infrastructure problems are distinct from test
+  failures.
+
+## v0.3.0
 
 - Add `aildv services [path] [--json]`: discover the Docker Compose service
   graph, published ports/URLs (no secrets), and which services already appear

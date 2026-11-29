@@ -197,3 +197,18 @@ def test_summary_never_leaks_secrets(tmp_path, monkeypatch):
         "2 passed in 0.1s\nAuthorization: Bearer local-short-lived\n",
     )
     assert "local-short-lived" not in str(result["summary"])
+
+
+def test_failed_step_reports_failure_kind(tmp_path, monkeypatch):
+    result = _run_with_stdout(
+        tmp_path, monkeypatch,
+        "Connection refused to localhost:5432\n", returncode=1,
+    )
+    assert result["status"] == "failed"
+    assert result["failure_kind"] == "infrastructure"
+
+
+def test_passed_step_has_no_failure_kind(tmp_path, monkeypatch):
+    result = _run_with_stdout(tmp_path, monkeypatch, "2 passed in 0.1s\n")
+    assert result["status"] == "passed"
+    assert "failure_kind" not in result

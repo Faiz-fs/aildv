@@ -59,6 +59,14 @@ aildv env D:\repo\project --json
 aildv services D:\repo\project
 # Start/stop only with explicit approval; never starts a duplicate
 aildv services D:\repo\project --start --approve
+
+# Discover OpenAPI endpoints and match a request to affected endpoints
+aildv api D:\repo\project --request "update the orders endpoint"
+# Diff two OpenAPI contracts (exit 1 when breaking changes exist)
+aildv api D:\repo\project --base old-openapi.yml --head new-openapi.yml
+
+# Discover database tech and migrations (local 127.0.0.1 probes only)
+aildv db D:\repo\project
 ```
 
 `verify --run` **does** execute project tests/scripts, which may have side effects of their own. Review the preview before running it; use a safe, isolated development environment. The CLI itself never automatically starts Docker, runs deployments, creates test databases, or launches load/security tests. Executed steps report a preserved argument array, exit code, duration, capped and redacted output, and — when the runner reports one — a parsed test summary (counts and detail line, never invented). `approval-required` steps are never executed.

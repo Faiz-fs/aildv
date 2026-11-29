@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from aildv.ci_reader import discover_gitlab_checks
+from aildv.diagnosis import classify_failure
 from aildv.inspector import RepositoryInfo
 from aildv.redaction import redact, redact_data
 
@@ -223,15 +224,19 @@ def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[s
                 "No module named pytest" in output or "No module named 'pytest'" in output
             ) and len(argv) >= 3 and argv[1:3] == ["-m", "pytest"]
             safe_output = redact(output)
+            status = "blocked" if missing else (
+                "passed" if completed.returncode == 0 else "failed"
+            )
             result.update(
-                status="blocked" if missing else (
-                    "passed" if completed.returncode == 0 else "failed"
-                ),
+                status=status,
                 exit_code=completed.returncode,
                 duration_seconds=round(time.monotonic() - started, 2),
                 output=safe_output,
                 summary=_parse_test_summary(argv, safe_output),
             )
+            if status == "failed":
+                # Separate an infrastructure problem from a real test failure.
+                result["failure_kind"] = classify_failure(safe_output)
             if missing:
                 result["reason"] = "Python module unavailable: pytest (selected interpreter)"
         except subprocess.TimeoutExpired:

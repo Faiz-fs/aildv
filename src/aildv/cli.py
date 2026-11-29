@@ -20,7 +20,7 @@ def get_version() -> str:
     try:
         return version("aildv")
     except PackageNotFoundError:
-        return "0.2.0"
+        return "0.4.0"
 
 
 def _inspect(root: Path) -> dict:
@@ -211,6 +211,60 @@ def _print_services(report: dict, actions: list[dict]) -> None:
             print(f"    {action['reason']}")
 
 
+def _print_api(report: dict) -> None:
+    print("\nAILDV API discovery (read-only)")
+    print("\nOpenAPI definitions:")
+    for definition in report["definitions"]:
+        title = definition["title"] or "(untitled)"
+        print(f"  - {definition['path']}: {title} v{definition['version']} ({definition['endpoint_count']} endpoints)")
+    if not report["definitions"]:
+        print("  (none detected)")
+    print("\nEndpoints:")
+    for endpoint in report["endpoints"]:
+        print(f"  - {endpoint['method']} {endpoint['path']}")
+    if not report["endpoints"]:
+        print("  (none)")
+    if report["affected_endpoints"]:
+        print("\nAffected endpoints:")
+        for endpoint in report["affected_endpoints"]:
+            print(f"  - {endpoint['method']} {endpoint['path']} (matched: {', '.join(endpoint['matched_keywords'])})")
+    print("\nNewman collections:")
+    print("\n".join(f"  - {path}" for path in report["newman_collections"]) or "  (none detected)")
+
+
+def _print_contract_diff(result: dict) -> None:
+    print("\nAILDV contract diff (base -> head)")
+    print("\nBreaking changes:")
+    for change in result["breaking"]:
+        detail = change.get("path") or change.get("schema", "")
+        print(f"  - {change['change']}: {detail}")
+    if not result["breaking"]:
+        print("  (none)")
+    print("\nAdditive changes:")
+    for change in result["additive"]:
+        print(f"  - {change['change']}: {change.get('path', '')}")
+    if not result["additive"]:
+        print("  (none)")
+
+
+def _print_db(report: dict) -> None:
+    print("\nAILDV database discovery (local only; never remote/production)")
+    print("\nTechnologies:")
+    print("\n".join(f"  - {name}" for name in report["technologies"]) or "  (none detected)")
+    print("\nMigrations:")
+    for marker in report["migrations"]:
+        print(f"  - {marker['path']} ({marker['tool']})")
+    if not report["migrations"]:
+        print("  (none detected)")
+    print("\nLocal database services:")
+    for service in report["local_services"]:
+        state = "reachable" if service["reachable"] else "not reachable"
+        ports = ", ".join(str(port) for port in service["local_ports"]) or "no published ports"
+        print(f"  - {service['name']} ({service['image']}): {state}; ports: {ports}")
+    if not report["local_services"]:
+        print("  (none declared)")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="aildv", description="AI-Assisted Local Development and Verification",
@@ -224,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         ("verify", "Plan existing local checks; execution is opt-in"),
         ("env", "Discover the local toolchain; never installs anything"),
         ("services", "Discover Compose services; start/stop only with approval"),
+        ("api", "Discover OpenAPI endpoints; diff two contracts"),
+        ("db", "Discover database tech and migrations (local only)"),
     ):
         command = subparsers.add_parser(name, help=description)
         command.add_argument("path", nargs="?", default=Path("."), type=Path)
@@ -240,6 +296,10 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--stop", action="store_true", help="Stop services (needs --approve)")
             command.add_argument("--approve", action="store_true", help="Explicit approval for start/stop")
             command.add_argument("--timeout", type=int, default=60, help="Timeout per action in seconds")
+        if name == "api":
+            command.add_argument("--request", help="Feature request to match against endpoints")
+            command.add_argument("--base", type=Path, help="Base OpenAPI file for a contract diff")
+            command.add_argument("--head", type=Path, help="Head OpenAPI file for a contract diff")
 
     feature = subparsers.add_parser(
         "feature", help="Deterministic feature impact analysis (no network, no LLM)"
@@ -332,6 +392,43 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _print_services(report, actions)
         return 1 if any(a["status"] == "service-startup-failed" for a in actions) else 0
+
+    if args.command == "api":
+        from aildv.api_db import _read_document, diff_openapi, discover_api
+        from aildv.inspector import RepositoryInfo
+        if args.base or args.head:
+            if not (args.base and args.head):
+                parser.error("api --base and --head must be supplied together")
+            result = diff_openapi(_read_document(args.base), _read_document(args.head))
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                _print_contract_diff(result)
+            return 1 if result["breaking"] else 0
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        report = discover_api(root, info, args.request)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_api(report)
+        return 0
+
+    if args.command == "db":
+        from aildv.api_db import discover_database
+        from aildv.inspector import RepositoryInfo
+        info = RepositoryInfo(**{key: output[key] for key in (
+            "path", "languages", "build_tools", "infrastructure", "test_tools",
+            "matched_files", "files_scanned", "truncated",
+        )})
+        report = discover_database(root, info, output.get("projects", []))
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_db(report)
+        return 0
 
     if args.command == "init":
         from aildv.inspector import RepositoryInfo

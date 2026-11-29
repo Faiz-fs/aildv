@@ -2,6 +2,16 @@
 
 Short log of non-obvious choices and why. Newest first.
 
+## ADR-007 — Local-only database probes; contract diff is explicit
+
+`aildv db` and `aildv services` only ever connect to `127.0.0.1`. AILDV has no
+code path that reaches a remote host, so it cannot touch a production database
+even by accident. Contract diffing takes two explicit file paths
+(`--base`/`--head`) rather than fetching a baseline from git or a registry, so
+the comparison is deterministic and offline. A failed verification step is
+tagged with a `failure_kind` so an unreachable service is never reported as a
+test failure.
+
 ## ADR-006 — Service start/stop needs explicit approval and never duplicates
 
 `aildv services` is read-only by default. `--start`/`--stop` require
