@@ -4,6 +4,18 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.9.0
+
+- Feature freeze. Hardening: v0.1.0 command-surface compatibility, no network
+  libraries, `127.0.0.1`-only connections, no secrets in tracked files, and
+  known/local generated paths, all covered by `tests/test_hardening.py`.
+- Clean-environment install validated (wheel built and installed in a fresh
+  venv; `--version`/`inspect`/`verify`/`feature plan` run).
+- Complete the documentation deliverables (`AGENTS.md` and `docs/*`).
+- Declare a CI matrix (Python 3.11–3.13 on Linux and Windows).
+- Real-repository validation and benchmarks are **not complete**; see
+  `docs/VALIDATION.md` and `docs/BENCHMARKS.md`.
+
 ## 0.8.0
 
 - Add adapter interfaces and registries for framework detection, CI providers,

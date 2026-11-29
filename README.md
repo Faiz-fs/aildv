@@ -148,6 +148,23 @@ foreach ($repo in $repositories.GetEnumerator()) {
 
 For maintainers: tests are under `tests/`; local CLI entry point is `aildv.cli:main`; the packaged Agent Skill guidance is in `skills/aildv-onboard/SKILL.md`. Verify the CLI in a fresh environment with `python -m pytest -q` before releasing.
 
+## Documentation
+
+Detailed docs live in `docs/`: `ARCHITECTURE.md`, `CLI.md` (the output
+contract), `CONFIGURATION.md`, `SAFETY.md`, `SUPPORT_MATRIX.md`,
+`EXTENDING.md`, `TESTING.md`, `WORKFLOWS.md`, `TROUBLESHOOTING.md`,
+`LIMITATIONS.md`, `VALIDATION.md`, `BENCHMARKS.md`, `DECISIONS.md`, and
+`CONTRIBUTING_WITH_AI.md`. `AGENTS.md` is the concise entry point for a coding
+agent.
+
+## License and third-party notices
+
+AILDV is released under the MIT License (see `LICENSE`). Its single runtime
+dependency is **PyYAML** (`PyYAML>=6,<7`), also MIT-licensed. Development
+extras are `pytest` (MIT) and `ruff` (MIT). No other third-party code is
+bundled. Redaction is best-effort and is not a security boundary; see
+`docs/SAFETY.md`.
+
 ### GitLab CI verification discovery (v0.2.0 development: M2)
 
 `aildv verify .` now also reads a repository's `.gitlab-ci.yml` or
