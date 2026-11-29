@@ -2,6 +2,37 @@
 
 Short log of non-obvious choices and why. Newest first.
 
+## ADR-008 — Documentation-quality test (v0.9.0)
+
+A fresh reader with access to only `AGENTS.md` and `docs/` (no source) was
+asked to perform three tasks. Round 1 results:
+
+| Task | Verdict | Gap |
+| --- | --- | --- |
+| (a) Add a CI job category with tests | Insufficient | No doc on how the GitLab classifier assigns a category, or whether the category set is closed |
+| (b) Add a small framework detector | Insufficient | `FrameworkDetector` protocol signature/return not documented (only `CIProvider` was worked) |
+| (c) Change a CLI field backward-compatibly | Sufficient | — |
+
+Fixes applied: `docs/EXTENDING.md` gained "The three interfaces (exact
+signatures)" (all three protocols) and "Adding a CI job category" (the marker
+table, ordering, the open-vocabulary fact, and the docs/tests to update).
+
+Round 2 (a fresh reader, same rules) was run after the fixes. Observed
+outcome: **all three tasks SUFFICIENT** — (a) and (b) are now answerable from
+`docs/EXTENDING.md` alone (exact constant/protocol and the tests to add), and
+(c) was already sufficient.
+
+One residual, non-blocking gap was reported and fixed: `RepositoryInfo`'s
+fields and where each registry surfaces were undocumented. `docs/EXTENDING.md`
+now lists `RepositoryInfo`'s attributes and states plainly that
+`FRAMEWORK_DETECTORS` is a library-level extension point **not yet wired into
+any CLI command** (it is exercised only by `tests/test_reliability.py`).
+
+Durable lesson: document the *interface contract*, not just the process — a
+reader can follow "implement the methods" only if the methods (and their
+argument types) are written down, and a registry is only real if the doc says
+where its output surfaces.
+
 ## ADR-007 — Local-only database probes; contract diff is explicit
 
 `aildv db` and `aildv services` only ever connect to `127.0.0.1`. AILDV has no

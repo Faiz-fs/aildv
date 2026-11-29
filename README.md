@@ -2,7 +2,7 @@
 
 A read-only-first, cross-language CLI that **inspects existing repositories** and creates **tool-neutral, short AI collaboration instructions** without replacing your framework, tests, deployment tooling, or repository conventions.
 
-Current release: **0.2.0**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof.
+Current release: **0.9.0 (release candidate)**. Supported inspection patterns include Flutter/Dart, Go, Java/Maven/Gradle, .NET/C#/ASP.NET Core, Python, and Node.js/React/Vite. This is heuristic inspection, not universal language/framework proof. Real-repository validation and benchmarks are not yet complete — see `docs/VALIDATION.md` and `docs/SUPPORT_MATRIX.md`.
 
 ## Prerequisites
 
@@ -124,7 +124,7 @@ The CLI does not overwrite these files unless `--force` is explicitly supplied.
 - Language discovery is based on manifest/file patterns. Monorepos, dynamic MSBuild imports, nonstandard project layouts, nested frontend workspaces, and custom scripts can require manual interpretation.
 - Primary project remains unknown if multiple plausible applications exist without strong evidence.
 - The inspector caps matched examples per label and the overall file scan. Truncated scans warn you; a tool not detected is not proof it does not exist.
-- Docker, local service orchestration, API-level test generation, authentication fixtures, performance/security testing, and autonomous repair loops are **not implemented**. The QA guide documents how to handle these manually.
+- Docker Compose service discovery and approved start/stop are implemented (`aildv services`), but AILDV never deploys, destroys, or switches traffic. API-level test *generation*, authentication fixtures, performance/security testing, and autonomous repair loops are **not implemented**; AILDV discovers and classifies these but does not run them. The QA guide documents how to handle them manually.
 - Automatic test execution is intentionally limited to test runners detected from evidence and never implies those checks passed until actually run.
 - Do not run against untrusted repositories with `--run`: npm and other test scripts can execute arbitrary repository code.
 
@@ -165,7 +165,7 @@ extras are `pytest` (MIT) and `ruff` (MIT). No other third-party code is
 bundled. Redaction is best-effort and is not a security boundary; see
 `docs/SAFETY.md`.
 
-### GitLab CI verification discovery (v0.2.0 development: M2)
+### GitLab CI verification discovery
 
 `aildv verify .` now also reads a repository's `.gitlab-ci.yml` or
 `.gitlab-ci.yaml` (up to 512 KB), without executing CI scripts during
