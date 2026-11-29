@@ -3,6 +3,8 @@
 import subprocess
 from types import SimpleNamespace
 
+import pytest
+
 from aildv import verification
 
 
@@ -197,6 +199,106 @@ def test_summary_never_leaks_secrets(tmp_path, monkeypatch):
         "2 passed in 0.1s\nAuthorization: Bearer local-short-lived\n",
     )
     assert "local-short-lived" not in str(result["summary"])
+
+
+def test_missing_third_party_module_is_blocked_not_failed(tmp_path, monkeypatch):
+    """A missing coverage module must be blocked, never reported as a failure."""
+    step = {"name": "GitLab CI: unit-tests",
+            "argv": ["python", "-m", "coverage", "run", "-m", "unittest", "discover"],
+            "cwd": str(tmp_path), "status": "planned", "category": "local-unit"}
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="False\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "blocked"
+    assert "coverage" in result["reason"]
+    assert len(calls) == 1  # the probe only; the runner never ran
+
+
+def test_stdlib_module_is_not_probed(tmp_path, monkeypatch):
+    """unittest is stdlib: no probe, and it runs normally."""
+    step = {"name": "Python tests", "argv": ["python", "-m", "unittest", "discover"],
+            "cwd": str(tmp_path), "status": "planned"}
+    monkeypatch.setattr(verification, "_python_executable", lambda cwd: verification.sys.executable)
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="Ran 1 test in 0.01s\n\nOK\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "passed"
+    assert calls[0][1:3] == ["-m", "unittest"]  # ran directly, no -c probe
+
+
+def test_flutter_summary_is_parsed(tmp_path, monkeypatch):
+    step = {"name": "Flutter tests", "argv": ["flutter", "test"],
+            "cwd": str(tmp_path), "status": "planned", "category": "local-unit"}
+    monkeypatch.setattr(verification.shutil, "which", lambda cmd: "/usr/bin/flutter")
+
+    def fake_run(argv, **kwargs):
+        return SimpleNamespace(
+            returncode=0,
+            stdout="+7: test a\n+9: All tests passed!\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "passed"
+    assert result["summary"]["runner"] == "flutter"
+    assert result["summary"]["passed"] == 9
+
+
+@pytest.mark.skipif(verification.sys.platform != "win32", reason="Windows batch launch")
+def test_windows_batch_runner_is_launched_via_cmd(tmp_path, monkeypatch):
+    step = {"name": "Flutter tests", "argv": ["flutter", "test"],
+            "cwd": str(tmp_path), "status": "planned", "category": "local-unit"}
+    monkeypatch.setattr(verification.shutil, "which", lambda cmd: r"C:\tools\flutter.BAT")
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="+9: All tests passed!\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "passed"
+    assert result["launched_via"] == "cmd.exe"
+    assert calls[0][:4] == ["cmd.exe", "/d", "/s", "/c"]
+    assert calls[0][4] == r"C:\tools\flutter.BAT"
+    # The summary is parsed from the original plan argv, not the launch argv.
+    assert result["summary"]["runner"] == "flutter"
+
+
+@pytest.mark.skipif(verification.sys.platform != "win32", reason="Windows batch launch")
+def test_batch_runner_with_metacharacter_argument_is_blocked(tmp_path, monkeypatch):
+    step = {"name": "Npm tests", "argv": ["npm", "run", "test&calc"],
+            "cwd": str(tmp_path), "status": "planned", "category": "local-unit"}
+    monkeypatch.setattr(verification.shutil, "which", lambda cmd: r"C:\tools\npm.cmd")
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda argv, **kwargs: pytest.fail("must not execute"),
+    )
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "blocked"
+    assert "cannot be launched safely" in result["reason"]
+
+
+@pytest.mark.skipif(verification.sys.platform != "win32", reason="Windows batch launch")
+def test_batch_runner_path_with_space_is_blocked(tmp_path, monkeypatch):
+    step = {"name": "Npm tests", "argv": ["npm", "run", "test"],
+            "cwd": str(tmp_path), "status": "planned", "category": "local-unit"}
+    monkeypatch.setattr(verification.shutil, "which", lambda cmd: r"C:\Program Files\npm.cmd")
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: pytest.fail("must not execute"))
+    result = verification.execute_plan([step])[0]
+    assert result["status"] == "blocked"
 
 
 def test_failed_step_reports_failure_kind(tmp_path, monkeypatch):

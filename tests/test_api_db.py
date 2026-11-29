@@ -99,6 +99,14 @@ def test_database_tech_from_python_dependencies(tmp_path):
     assert "PostgreSQL" in report["technologies"]
 
 
+def test_database_tech_from_go_modules(tmp_path):
+    put(tmp_path, "go.mod",
+        "module example\n\nrequire (\n\tgo.mongodb.org/mongo-driver/v2 v2.5.0\n)\n")
+    info = inspect_repository(tmp_path)
+    report = discover_database(tmp_path, info, [])
+    assert "MongoDB" in report["technologies"]
+
+
 def test_classify_failure(tmp_path):
     assert classify_failure("Connection refused to localhost:5432") == "infrastructure"
     assert classify_failure("AssertionError: expected 200") == "integration"

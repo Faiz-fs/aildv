@@ -4,6 +4,7 @@ Every job in a repository's GitLab CI file must be classified: none are
 silently dropped, and every non-runnable job carries a human-readable reason.
 """
 
+import json
 import sys
 
 import pytest
@@ -162,6 +163,37 @@ def test_missing_docker_executable_is_blocked(tmp_path, monkeypatch):
     assert len(checks) == 1
     assert checks[0]["status"] == "blocked"
     assert "Executable unavailable" in checks[0]["reason"]
+
+
+def test_multiline_ci_script_is_not_turned_into_argv(tmp_path):
+    """A multi-line shell script must never become a runnable argv or leak text."""
+    _ci(tmp_path, (
+        "build-service:\n"
+        "  stage: build\n"
+        "  script:\n"
+        "    - |\n"
+        "      docker build --build-arg CI_JOB_TOKEN=${CI_JOB_TOKEN} .\n"
+        "      docker push $IMAGE_TAG\n"
+        "      if [ $CI_COMMIT_BRANCH = master ]; then docker tag a b; fi\n"
+    ))
+    checks = discover_gitlab_checks(tmp_path)
+    assert len(checks) == 1
+    step = checks[0]
+    assert step["status"] == "unsupported"
+    assert step["argv"] == ["docker"]
+    assert "Multi-line" in step["reason"]
+    # Nothing from the script body may appear anywhere in the step.
+    rendered = json.dumps(step)
+    for leaked in ("CI_JOB_TOKEN", "IMAGE_TAG", "docker push", "docker build"):
+        assert leaked not in rendered
+
+
+def test_variable_expansion_never_becomes_a_command(tmp_path):
+    _ci(tmp_path, 'unit:\n  script:\n    - newman run $COLLECTION_PATH\n')
+    step = discover_gitlab_checks(tmp_path)[0]
+    assert step["status"] == "unsupported"
+    assert step["argv"] == ["newman"]
+    assert "COLLECTION_PATH" not in json.dumps(step)
 
 
 def test_quoted_cd_path_resolves(tmp_path):

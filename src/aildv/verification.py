@@ -47,24 +47,52 @@ def _python_executable(cwd: Path) -> str:
     return sys.executable
 
 
-def _missing_python_module(python: str, module: str, cwd: str) -> str | None:
-    """Check a runner's availability without importing application code."""
-    # Only the known pytest runner is probed. This command does not import pytest.
-    if module != "pytest":
+def _runner_module(argv: list[str]) -> str | None:
+    """Return the module of a `python -m <module>` command, else None."""
+    if len(argv) >= 3 and argv[1] == "-m":
+        return argv[2]
+    return None
+
+
+# Characters cmd.exe would reinterpret (command separators, pipes, redirects,
+# escapes, variable/delayed expansion, grouping, quoting).
+_CMD_METACHARACTERS = re.compile(r'[&|<>^%!()"\r\n`]')
+
+
+def _batch_launch(resolved: str, argv: list[str]) -> list[str] | None:
+    """Build a cmd.exe invocation for a Windows .bat/.cmd runner, or None.
+
+    Windows cannot launch a batch file without a shell. AILDV only does so when
+    the resolved path is shell-safe (no spaces or quotes) and every argument is
+    free of cmd metacharacters, so nothing in the argument list can be
+    reinterpreted by the shell. Otherwise the step is blocked.
+    """
+    if any(char in resolved for char in ' \t"'):
         return None
+    if any(_CMD_METACHARACTERS.search(argument) for argument in argv):
+        return None
+    return ["cmd.exe", "/d", "/s", "/c", resolved, *argv[1:]]
+
+
+def _missing_python_module(python: str, module: str, cwd: str) -> str | None:
+    """Check a runner module's availability without importing application code.
+
+    The module name is repr-quoted so a repository-controlled name cannot
+    inject code into the probe.
+    """
+    probe = f"import importlib.util; print(importlib.util.find_spec({module!r}) is not None)"
     try:
-        probe = "import importlib.util; print(importlib.util.find_spec('pytest') is not None)"
         check = subprocess.run(
             [python, "-c", probe],
             cwd=cwd, capture_output=True, text=True, timeout=10,
             shell=False, check=False, errors="replace",
         )
     except (OSError, subprocess.TimeoutExpired):
-        return "Cannot inspect pytest availability in the selected Python environment"
+        return "Cannot inspect module availability in the selected Python environment"
     if check.returncode != 0:
-        return "Cannot inspect pytest availability in the selected Python environment"
+        return "Cannot inspect module availability in the selected Python environment"
     if check.stdout.strip() != "True":
-        return "Python module unavailable: pytest (selected interpreter)"
+        return f"Python module unavailable: {module} (selected interpreter)"
     return None
 
 
@@ -121,6 +149,12 @@ def _parse_test_summary(argv: list[str], output: str) -> dict[str, Any] | None:
             )
     elif argv[:2] == ["flutter", "test"]:
         summary["runner"] = "flutter"
+        passed = re.findall(r"\+(\d+)", tail)
+        failed = re.findall(r"-(\d+):", tail)
+        if passed:
+            summary["passed"] = int(passed[-1])
+        if failed:
+            summary["failed"] = int(failed[-1])
         if "All tests passed" in tail:
             summary["detail"] = "All tests passed"
         elif "Some tests failed" in tail:
@@ -147,17 +181,37 @@ def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[s
             results.append(redact_data(result))
             continue
         argv = list(step["argv"])
+        # The original plan argv, used for summary parsing and runner
+        # detection so a launch substitution cannot change what we parse.
+        plan_argv = list(argv)
         if argv and argv[0] in {"python", "python3"}:
             argv[0] = _python_executable(Path(step["cwd"]))
             result["argv"] = argv
             result["interpreter"] = argv[0]
         executable = argv[0]
-        if not (Path(executable).is_file() or shutil.which(executable)):
+        resolved = executable if Path(executable).is_file() else shutil.which(executable)
+        if not resolved:
             result.update(status="blocked", reason=redact(f"Executable unavailable: {executable}"))
             results.append(redact_data(result))
             continue
-        if len(argv) >= 3 and argv[1:3] == ["-m", "pytest"]:
-            reason = _missing_python_module(executable, "pytest", step["cwd"])
+        if sys.platform == "win32" and str(resolved).lower().endswith((".bat", ".cmd")):
+            launch = _batch_launch(str(resolved), argv)
+            if launch is None:
+                result.update(
+                    status="blocked",
+                    reason=redact(
+                        f"Batch runner cannot be launched safely: {Path(resolved).name} "
+                        "(path or arguments contain shell metacharacters)"
+                    ),
+                )
+                results.append(redact_data(result))
+                continue
+            argv = launch
+            result["launched_via"] = "cmd.exe"
+        runner_module = _runner_module(plan_argv)
+        if runner_module and runner_module not in sys.stdlib_module_names:
+            # A missing third-party runner module is blocked, never failed.
+            reason = _missing_python_module(executable, runner_module, step["cwd"])
             if reason:
                 result.update(status="blocked", reason=reason)
                 results.append(redact_data(result))
@@ -169,11 +223,12 @@ def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[s
                 timeout=timeout, shell=False, check=False, errors="replace",
             )
             output = (completed.stdout + completed.stderr)[-6000:]
-            missing = completed.returncode != 0 and (
-                "No module named pytest" in output or "No module named 'pytest'" in output
-            ) and len(argv) >= 3 and argv[1:3] == ["-m", "pytest"]
+            missing_match = (
+                re.search(r"No module named '?([\w.]+)'?", output)
+                if completed.returncode != 0 and runner_module else None
+            )
             safe_output = redact(output)
-            status = "blocked" if missing else (
+            status = "blocked" if missing_match else (
                 "passed" if completed.returncode == 0 else "failed"
             )
             result.update(
@@ -181,13 +236,16 @@ def execute_plan(steps: list[dict[str, Any]], timeout: int = 300) -> list[dict[s
                 exit_code=completed.returncode,
                 duration_seconds=round(time.monotonic() - started, 2),
                 output=safe_output,
-                summary=_parse_test_summary(argv, safe_output),
+                summary=_parse_test_summary(plan_argv, safe_output),
             )
             if status == "failed":
                 # Separate an infrastructure problem from a real test failure.
                 result["failure_kind"] = classify_failure(safe_output)
-            if missing:
-                result["reason"] = "Python module unavailable: pytest (selected interpreter)"
+            if missing_match:
+                result["reason"] = (
+                    f"Python module unavailable: {missing_match.group(1)} "
+                    "(selected interpreter)"
+                )
         except subprocess.TimeoutExpired:
             result.update(status="timed-out", duration_seconds=timeout)
         except OSError as exc:

@@ -16,7 +16,7 @@ than the concrete adapters below require.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from aildv.ci_reader import discover_gitlab_checks
@@ -207,17 +207,25 @@ class JavaAdapter:
     name = "java"
 
     def plan(self, root, info, projects, package_config):
-        if not any(group.get("language") == "Java" for group in projects):
+        """Plan Maven/Gradle tests for every build root, including nested ones."""
+        if "Java tests" not in info.test_tools:
             return []
-        if (root / "pom.xml").is_file() and "Java tests" in info.test_tools:
-            wrapper = root / ("mvnw.cmd" if sys.platform == "win32" else "mvnw")
+        steps = []
+        for path in info.matched_files.get("Maven", []):
+            if PurePosixPath(path).name != "pom.xml":
+                continue
+            build_root = root / PurePosixPath(path).parent
+            wrapper = build_root / ("mvnw.cmd" if sys.platform == "win32" else "mvnw")
             argv = [str(wrapper), "test"] if wrapper.is_file() else ["mvn", "test"]
-            return [_step("Maven tests", argv, root)]
-        if any((root / file).is_file() for file in ("build.gradle", "build.gradle.kts")) and "Java tests" in info.test_tools:
-            wrapper = root / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
+            steps.append(_step("Maven tests", argv, build_root))
+        for path in info.matched_files.get("Gradle", []):
+            if PurePosixPath(path).name not in ("build.gradle", "build.gradle.kts"):
+                continue
+            build_root = root / PurePosixPath(path).parent
+            wrapper = build_root / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
             argv = [str(wrapper), "test"] if wrapper.is_file() else ["gradle", "test"]
-            return [_step("Gradle tests", argv, root)]
-        return []
+            steps.append(_step("Gradle tests", argv, build_root))
+        return steps
 
 
 # Order is preserved so plan output stays stable.

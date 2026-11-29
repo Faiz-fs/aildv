@@ -21,6 +21,15 @@ Jobs matching these are reported as `unsupported` (with a reason) or
    `--approve`; without it AILDV refuses (exit 2) and runs nothing.
 3. **No shell.** Every executed command is an argument array with
    `shell=False`. AILDV never builds a shell string.
+   - *Windows batch runners:* `npm`, `flutter`, `mvnw.cmd`, and `gradlew.bat`
+     resolve to `.bat`/`.cmd` files, which Windows cannot start without a
+     shell. AILDV launches these through `cmd.exe /d /s /c <resolved path>
+     <args>` **only** when the resolved path is shell-safe (no spaces or
+     quotes) and **every** argument is free of cmd metacharacters
+     (`& | < > ^ % ! ( ) "` backtick, CR/LF). If either check fails, the step
+     is `blocked` — never run. No argument is ever passed as a shell string;
+     the guard is a strict allow-by-exclusion screen, and `launched_via` is
+     recorded on the result.
 4. **Timeouts.** Every executed step has a per-step timeout (default 300s for
    `verify`, 60s for `services`).
 5. **Output caps.** Captured output is truncated (6 KiB for verification) so a

@@ -111,3 +111,25 @@ def test_framework_detector_registry(tmp_path):
     info = inspect_repository(tmp_path)
     found = adapters.detect_frameworks(tmp_path, info)
     assert "Go" in found and "Node.js" in found
+
+
+def test_nested_gradle_build_root_is_planned(tmp_path):
+    """A Gradle build nested below the root must still produce a test step."""
+    put(tmp_path, "lensapi/build.gradle", "plugins {}\n")
+    put(tmp_path, "lensapi/src/test/java/AppTest.java", "class AppTest {}\n")
+    info = inspect_repository(tmp_path)
+    steps = verification_plan(tmp_path, info, [])
+    gradle = next((step for step in steps if step["name"] == "Gradle tests"), None)
+    assert gradle is not None
+    assert gradle["argv"] == ["gradle", "test"]
+    assert gradle["cwd"] == str(tmp_path / "lensapi")
+
+
+def test_nested_maven_build_root_is_planned(tmp_path):
+    put(tmp_path, "service/pom.xml", "<project/>\n")
+    put(tmp_path, "service/src/test/java/AppTest.java", "class AppTest {}\n")
+    info = inspect_repository(tmp_path)
+    steps = verification_plan(tmp_path, info, [])
+    maven = next((step for step in steps if step["name"] == "Maven tests"), None)
+    assert maven is not None
+    assert maven["cwd"] == str(tmp_path / "service")

@@ -36,6 +36,16 @@ _DB_PACKAGES = {
     "mysqlclient": "MySQL", "pymongo": "MongoDB", "mongoose": "MongoDB",
     "prisma": "Prisma", "@prisma/client": "Prisma", "npgsql": "PostgreSQL (.NET)",
 }
+_DB_GO_MODULES = {
+    "go.mongodb.org/mongo-driver": "MongoDB",
+    "github.com/redis/go-redis": "Redis",
+    "github.com/go-redis/redis": "Redis",
+    "github.com/lib/pq": "PostgreSQL",
+    "github.com/jackc/pgx": "PostgreSQL",
+    "github.com/go-sql-driver/mysql": "MySQL",
+    "github.com/mattn/go-sqlite3": "SQLite",
+    "gorm.io/gorm": "GORM",
+}
 _MIGRATION_DIRS = {
     "migrations": "generic migrations", "alembic": "Alembic",
     "flyway": "Flyway", "liquibase": "Liquibase",
@@ -166,6 +176,20 @@ def _db_from_packages(root: Path) -> set[str]:
     return found
 
 
+def _db_from_go_mod(root: Path) -> set[str]:
+    """Detect database drivers declared in go.mod (module names only)."""
+    path = root / "go.mod"
+    if not path.is_file() or path.is_symlink():
+        return set()
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")[:_MAX_BYTES]
+    except OSError:
+        return set()
+    return {
+        label for module, label in _DB_GO_MODULES.items() if module in text
+    }
+
+
 def _migration_markers(root: Path) -> list[dict[str, str]]:
     """Find migration directories and files by name (bounded walk)."""
     markers: list[dict[str, str]] = []
@@ -190,7 +214,7 @@ def discover_database(
 ) -> dict[str, Any]:
     """Report database technology, migration tooling, and local services."""
     root = root.expanduser().resolve()
-    technologies = set(_db_from_packages(root))
+    technologies = set(_db_from_packages(root)) | _db_from_go_mod(root)
 
     services = []
     for compose_file in info.matched_files.get("Docker Compose", []):

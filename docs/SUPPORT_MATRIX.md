@@ -8,22 +8,27 @@ Confidence levels:
   validated on a real repository. Behavior may change.
 - **Unsupported** — not implemented.
 
-> Real-repository validation is incomplete (see `docs/VALIDATION.md`). Only the
-> Python/pytest row is Stable; everything else is Experimental until a human
-> runs the validation steps listed there.
+> Inspection is validated on six real repositories (see `docs/VALIDATION.md`).
+> Execution is validated only where a real command actually ran; rows marked
+> "execution not validated" were `blocked` because the SDK/runner was not
+> installed on the validation machine.
 
 ## Languages / frameworks
 
-| Language / framework | Inspection | Local verification | Status |
+| Language / framework | Inspection | Execution | Status |
 | --- | --- | --- | --- |
-| Python (pytest) | Yes | Yes | **Stable** (validated on the AILDV repo) |
-| Python (unittest) | Yes | Yes (via CI discovery) | Experimental |
-| Go (go test) | Yes | Yes | Experimental |
-| Java (Maven / Gradle) | Yes | Yes | Experimental |
-| .NET / C# (dotnet test) | Yes | Yes | Experimental |
-| Flutter / Dart (flutter test) | Yes | Yes | Experimental |
-| Node.js / JS / TS (npm/pnpm/yarn/bun) | Yes | Yes (declared scripts) | Experimental |
-| React / Vite / Next / Vue / Angular / Svelte | Yes (package.json) | via npm scripts | Experimental |
+| Python (pytest) | Validated | Validated (AILDV's own suite) | **Stable** |
+| Python (unittest via CI) | Validated | Blocked (missing `coverage`) | **Experimental** |
+| Flutter / Dart (flutter test) | Validated | Validated (9 tests passed) | **Stable** |
+| Node.js / JS / TS (declared scripts) | Validated | Validated (`npm run lint` ran) | **Stable** |
+| Go (go test) | Validated | Not validated (`go` not installed) | **Experimental** |
+| Java (Maven / Gradle, incl. nested) | Validated | Not validated (`gradle` not installed) | **Experimental** |
+| .NET / C# (dotnet test) | Validated | Not validated (`dotnet` not installed) | **Experimental** |
+| React / Vite / Next / Vue / Angular / Svelte | Validated (package.json) | via npm scripts | **Experimental** |
+
+Execution on Windows for `npm`, `flutter`, `mvnw`/`gradlew` goes through a
+screened `cmd.exe` launch (see `docs/SAFETY.md`); steps whose arguments contain
+shell metacharacters are `blocked`.
 
 ## CI providers
 

@@ -4,6 +4,19 @@ All notable changes to this project are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased — v0.9.0 validation fixes
+
+- Real-repository validation against six repositories (see
+  `docs/VALIDATION.md`) found and fixed four bugs:
+  - a multi-line or variable-expanded CI script is no longer turned into a
+    runnable argv (only the tool name is reported);
+  - nested Maven/Gradle build roots are now detected;
+  - a missing third-party runner module (`coverage`, `pytest`) is `blocked`,
+    never `failed`;
+  - Windows `.bat`/`.cmd` runners (`npm`, `flutter`, `mvnw`, `gradlew`) launch
+    through a screened `cmd.exe` invocation, or are `blocked`.
+- `aildv db` now detects database drivers declared in `go.mod`.
+
 ## 0.9.0
 
 - Feature freeze. Hardening: v0.1.0 command-surface compatibility, no network

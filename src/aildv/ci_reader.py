@@ -195,8 +195,28 @@ def _external_service_statement(stripped: str) -> tuple[str, str, str, list[str]
     """Classify a statement that reaches Docker, an external API, or similar.
 
     Returns (status, category, reason, argv) or None when the statement is a
-    plain local command.
+    plain local command. A multi-line script, a shell chain, or anything using
+    variable expansion is never a single local command: only the tool name is
+    reported, so no script text or expanded value can be displayed.
     """
+    first = stripped.strip().split(maxsplit=1)[0].strip("'\"") if stripped.strip() else ""
+    unsafe = (
+        "\n" in stripped or "\r" in stripped or "$" in stripped or "`" in stripped
+        or bool(_SHELL_CONTROL.search(stripped))
+    )
+    if unsafe:
+        if first in _EXTERNAL_STATEMENT_TOOLS:
+            _, category, _ = _EXTERNAL_STATEMENT_TOOLS[first]
+            return (
+                "unsupported",
+                category,
+                "Multi-line, chained, or variable-expanded CI script is not a local test command",
+                [first],
+            )
+        if first in _INFRASTRUCTURE_TOOLS:
+            return "unsupported", "deployment", f"{first} is not a local test command", []
+        return None
+
     try:
         tokens = shlex.split(stripped, posix=True)
     except ValueError:
